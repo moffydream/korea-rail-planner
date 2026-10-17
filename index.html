@@ -1,0 +1,1259 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+<meta name="description" content="수도권 철도망 위에 직접 노선을 그리고 거리를 재는 노선 설계 시뮬레이터" />
+<meta name="theme-color" content="#0d1117" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="철도 설계기" />
+<meta property="og:title" content="한국 철도망 노선 설계 시뮬레이터" />
+<meta property="og:description" content="수도권 운영·계획 노선 위에 나만의 노선을 그리고 거리를 재보세요." />
+<meta property="og:type" content="website" />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+<title>한국 철도망 노선 설계 시뮬레이터</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.css" />
+<style>
+  :root{
+    --bg:#0d1117;--panel:rgba(16,20,28,.92);--panel-solid:#10141c;
+    --line:rgba(255,255,255,.10);--line-strong:rgba(255,255,255,.20);
+    --text:#e7ecf3;--muted:#8b96a6;--dim:#5d6675;
+    --accent:#f4b740;--accent-2:#37e0c0;--draw:#ff3d8b;--danger:#ff5a5f;
+    --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    --sans:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{font-family:var(--sans);color:var(--text);background:var(--bg);overflow:hidden}
+  #map{position:absolute;inset:0;background:#0a0d12}
+  .leaflet-container{background:#0a0d12;font-family:var(--sans)}
+  .leaflet-bar a,.leaflet-bar a:hover{background:var(--panel-solid);color:var(--text);border-bottom-color:var(--line)}
+  .leaflet-control-attribution{background:rgba(10,13,18,.7)!important;color:var(--dim)!important}
+  .leaflet-control-attribution a{color:var(--muted)!important}
+  .leaflet-tooltip{background:var(--panel-solid);border:1px solid var(--line-strong);color:var(--text);
+    font-family:var(--mono);font-size:11px;box-shadow:0 4px 14px rgba(0,0,0,.5);border-radius:5px;padding:3px 7px}
+  .leaflet-tooltip-top:before{border-top-color:var(--line-strong)}
+  .seg-label{background:none;border:none;box-shadow:none;color:#fff;font-family:var(--mono);font-size:10px;
+    text-shadow:0 0 3px #000,0 0 3px #000,0 0 5px #000;padding:0}
+  .seg-label:before{display:none}
+  .sta-label{background:none;border:none;box-shadow:none;color:#f4f8fc;font-size:13px;font-weight:700;
+    white-space:nowrap;text-shadow:0 0 4px #000,0 0 4px #000,0 0 6px #000,0 1px 2px #000;padding:0;pointer-events:none;letter-spacing:-.01em}
+  .sta-label:before{display:none}
+  .plan-label{background:rgba(13,17,23,.72);border:1px solid var(--line-strong);border-radius:5px;
+    color:#fff;font-size:10px;font-weight:600;padding:1px 6px;white-space:nowrap;pointer-events:none;box-shadow:0 2px 6px rgba(0,0,0,.5)}
+  .plan-label:before{display:none}
+  .mid-handle{color:#fff;font-size:14px;font-weight:700;text-align:center;line-height:26px;
+    text-shadow:0 0 3px #000,0 0 4px #000;cursor:pointer;opacity:.75;transition:opacity .1s}
+  .mid-handle:hover{opacity:1}
+  .place-label{background:none;border:none;box-shadow:none;color:#e4edf6;font-weight:700;white-space:nowrap;
+    text-shadow:0 0 4px #000,0 0 4px #000,0 0 7px #000;pointer-events:none;letter-spacing:-.01em}
+  .place-label:before{display:none}
+  .place-label.lv-sido{font-size:16px;color:#fff}
+  .place-label.lv-sigungu{font-size:12.5px}
+  .place-label.lv-emd{font-size:10.5px;color:#cdd8e4;font-weight:600}
+  .osm-sta-label{background:none;border:none;box-shadow:none;color:#37e0c0;font-size:11px;font-weight:700;
+    white-space:nowrap;text-shadow:0 0 3px #000,0 0 4px #000;pointer-events:none}
+  .osm-sta-label:before{display:none}
+  .osm-ent-label{background:none;border:none;box-shadow:none;color:#f4b740;font-size:9.5px;font-weight:700;
+    font-family:var(--mono);white-space:nowrap;text-shadow:0 0 3px #000,0 0 3px #000;pointer-events:none}
+  .osm-ent-label:before{display:none}
+  .modeBtn{border:1px solid var(--line-strong);background:#161c26;color:var(--muted)}
+  .modeBtn.on{background:var(--accent-2);color:#06231e;border-color:transparent;font-weight:650}
+  #legend .grp{width:100%;font-family:var(--mono);font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin-top:4px}
+  #legend .sw.dash{background:none!important;border-top:3px dashed currentColor;height:0;border-radius:0}
+
+  #panel{position:absolute;top:12px;left:12px;z-index:1000;width:322px;max-height:calc(100% - 24px);
+    display:flex;flex-direction:column;background:var(--panel);backdrop-filter:blur(14px);
+    border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.55);overflow:hidden}
+  .hdr{padding:14px 16px 12px;border-bottom:1px solid var(--line)}
+  .hdr h1{margin:0;font-size:14px;font-weight:650;letter-spacing:-.01em;display:flex;align-items:center;gap:8px}
+  .hdr .dot{width:9px;height:9px;border-radius:50%;background:var(--accent-2);box-shadow:0 0 8px var(--accent-2)}
+  .hdr p{margin:5px 0 0;font-size:11px;color:var(--muted);line-height:1.4;font-family:var(--mono)}
+  .body{overflow-y:auto;padding:4px 0 8px}
+  .body::-webkit-scrollbar{width:8px}
+  .body::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:8px}
+  .sect{padding:12px 16px;border-bottom:1px solid var(--line)}
+  .sect:last-child{border-bottom:none}
+  .sect > .lbl{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);
+    font-family:var(--mono);margin-bottom:9px;display:flex;justify-content:space-between;align-items:center;cursor:default}
+  .row{display:flex;align-items:center;gap:8px}
+  .row + .row{margin-top:7px}
+  .tgl{display:flex;align-items:center;gap:9px;cursor:pointer;padding:6px 8px;border-radius:8px;transition:background .12s}
+  .tgl:hover{background:rgba(255,255,255,.04)}
+  .tgl input{display:none}
+  .tgl .box{width:34px;height:19px;border-radius:20px;background:#2a3140;position:relative;flex:0 0 auto;transition:background .15s}
+  .tgl .box:after{content:"";position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;background:#8b96a6;transition:.15s}
+  .tgl input:checked + .box{background:var(--accent-2)}
+  .tgl input:checked + .box:after{left:17px;background:#06231e}
+  .tgl .txt{flex:1;font-size:12.5px;line-height:1.2}
+  .tgl .sub{font-size:10px;color:var(--muted);font-family:var(--mono)}
+  select,button,input[type=text]{font-family:var(--sans)}
+  .btn{appearance:none;border:1px solid var(--line-strong);background:#161c26;color:var(--text);
+    font-size:12px;font-weight:550;padding:9px 12px;border-radius:9px;cursor:pointer;transition:.12s;
+    display:inline-flex;align-items:center;justify-content:center;gap:7px;width:100%}
+  .btn:hover{background:#1d2430}
+  .btn:active{transform:translateY(1px)}
+  .btn.primary{background:var(--accent);color:#231800;border-color:transparent;font-weight:650}
+  .btn.primary:hover{filter:brightness(1.07)}
+  .btn.on{background:var(--draw);color:#fff;border-color:transparent}
+  .btn.ghost{background:transparent}
+  .btn.sm{padding:7px 9px;font-size:11px}
+  .btn:disabled{opacity:.4;cursor:not-allowed}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+  .status{font-family:var(--mono);font-size:10.5px;color:var(--muted);margin-top:9px;min-height:14px;line-height:1.4}
+  .status.err{color:var(--danger)}
+  .status.ok{color:var(--accent-2)}
+  .lines{display:flex;flex-direction:column;gap:6px}
+  .lineItem{border:1px solid var(--line);border-radius:9px;padding:8px 9px;background:rgba(255,255,255,.02)}
+  .lineItem.sel{border-color:var(--accent);background:rgba(244,183,64,.07)}
+  .lineItem .top{display:flex;align-items:center;gap:8px}
+  .lineItem .cswatch{width:14px;height:14px;border-radius:4px;flex:0 0 auto;cursor:pointer;border:1px solid rgba(255,255,255,.25)}
+  .lineItem .nm{flex:1;font-size:12.5px;font-weight:550;background:none;border:none;color:var(--text);padding:2px 3px;border-radius:4px;min-width:0}
+  .lineItem .nm:focus{outline:none;background:rgba(255,255,255,.08)}
+  .lineItem .km{font-family:var(--mono);font-size:11px;color:var(--accent-2);flex:0 0 auto}
+  .lineItem .acts{display:flex;gap:5px;margin-top:7px;flex-wrap:wrap}
+  .lineItem .mini{font-size:10px;padding:4px 7px;flex:1 1 28%}
+  .ptlist{margin-top:7px;max-height:150px;overflow-y:auto;border:1px solid var(--line);border-radius:8px;padding:4px}
+  .ptlist::-webkit-scrollbar{width:7px}
+  .ptlist::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:7px}
+  .ptrow{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:3px 5px;border-radius:5px}
+  .ptrow:hover{background:rgba(255,255,255,.05)}
+  .ptname{font-family:var(--mono);font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ptbtns{display:flex;gap:3px;flex:0 0 auto}
+  .ptbtns button{font-size:11px;line-height:1;padding:2px 5px;background:#1d2430;border:1px solid var(--line-strong);color:var(--text);border-radius:4px;cursor:pointer}
+  .ptbtns button:hover{background:#28313f}
+  .empty{font-size:11.5px;color:var(--dim);text-align:center;padding:14px 6px;line-height:1.5;font-family:var(--mono)}
+  .total{display:flex;justify-content:space-between;align-items:baseline;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line-strong)}
+  .total .l{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);font-family:var(--mono)}
+  .total .v{font-family:var(--mono);font-size:16px;color:var(--accent);font-weight:600}
+  .hint{font-size:10.5px;color:var(--muted);line-height:1.5;font-family:var(--mono)}
+  .hint b{color:var(--text);font-weight:600}
+  .kbd{display:inline-block;font-family:var(--mono);font-size:9.5px;background:#1d2430;border:1px solid var(--line-strong);border-radius:4px;padding:1px 5px;color:var(--text)}
+  #legend{display:none;flex-wrap:wrap;gap:5px 12px;margin-top:10px}
+  #legend.show{display:flex}
+  #legend .li{display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--muted)}
+  #legend .sw{width:16px;height:4px;border-radius:2px;flex:0 0 auto}
+  #hud{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:1000;
+    background:var(--panel);backdrop-filter:blur(12px);border:1px solid var(--draw);border-radius:11px;
+    padding:9px 15px;display:none;align-items:center;gap:14px;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+  #hud.show{display:flex}
+  #hud .h-km{font-family:var(--mono);font-size:15px;color:var(--draw);font-weight:650}
+  #hud .h-lbl{font-size:11px;color:var(--muted)}
+  #hud .h-pts{font-family:var(--mono);font-size:11px;color:var(--muted)}
+  #hud .h-btn{font-size:11px;padding:6px 11px;border-radius:8px;border:1px solid var(--line-strong);background:#161c26;color:var(--text);cursor:pointer}
+  #hud .h-btn:hover{background:#1d2430}
+  #hud .h-btn.done{background:var(--accent-2);color:#06231e;border-color:transparent;font-weight:650}
+  #collapse{display:none}
+  /* 터치로 끌 수 있는 꼭짓점 (보이는 점은 작게, 잡는 영역은 넉넉하게) */
+  .vtx{background:none;border:none}
+  .vtx span{display:block;width:14px;height:14px;margin:6px;border-radius:50%;border:2.5px solid #0d1117;box-shadow:0 0 0 1.5px rgba(255,255,255,.85);box-sizing:border-box}
+  .leaflet-marker-dragging .vtx span,.vtx.leaflet-drag-target span{transform:scale(1.35)}
+
+  /* ===== 모바일: 하단 시트 ===== */
+  @media (max-width:760px){
+    #panel{top:auto;left:0;right:0;bottom:0;width:100%;max-height:min(62vh,62dvh);
+      border-radius:16px 16px 0 0;border-left:none;border-right:none;border-bottom:none;
+      padding-bottom:env(safe-area-inset-bottom);transition:max-height .2s ease}
+    #panel.min .body{display:none}
+    .hdr{padding:8px 16px 10px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+    .hdr:before{content:"";display:block;width:40px;height:4px;border-radius:4px;background:var(--line-strong);margin:0 auto 9px}
+    .hdr p{display:none}
+    #collapse{display:inline-flex;width:auto;padding:6px 14px;min-height:34px}
+    .btn{min-height:42px;font-size:13px}
+    .btn.sm{min-height:38px;font-size:12.5px}
+    .tgl{padding:9px 8px}
+    .tgl .txt{font-size:14px}
+    .tgl .sub{font-size:11px}
+    .tgl .box{width:42px;height:24px}
+    .tgl .box:after{width:20px;height:20px}
+    .tgl input:checked + .box:after{left:20px}
+    select.btn,input[type=text],.lineItem .nm{font-size:16px}  /* iOS 포커스 확대 방지 */
+    .lineItem .mini{min-height:36px;font-size:12px}
+    .ptbtns button{padding:8px 11px;font-size:13px}
+    .ptname{font-size:11.5px}
+    .hint,.status{font-size:11.5px}
+    .sect > .lbl{font-size:10.5px}
+    #hud{top:calc(8px + env(safe-area-inset-top));left:8px;right:8px;transform:none;flex-wrap:wrap;gap:8px 12px;justify-content:space-between;padding:9px 12px}
+    #hud .h-btn{padding:10px 15px;font-size:13px}
+    .leaflet-top{top:env(safe-area-inset-top)}
+    .leaflet-bottom{bottom:var(--sheet-h,64px)}
+    #choroLegend{bottom:calc(var(--sheet-h,64px) + 12px)!important}
+    .leaflet-control-attribution{font-size:9px;max-width:70vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  }
+  @media (hover:none){ .kbd{display:none} #hudGuide{display:none} }
+  .fileInput{display:none}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div id="hud">
+  <div><div class="h-lbl">그리는 중 · 총연장</div><span class="h-km" id="hudKm">0.00 km</span></div>
+  <span class="h-pts" id="hudPts">0개 점</span>
+  <span class="h-pts" id="hudGuide" style="color:var(--draw)"></span>
+  <button class="h-btn" id="hudUndo">되돌리기</button>
+  <button class="h-btn done" id="hudDone">완료</button>
+</div>
+
+<div id="panel">
+  <div class="hdr">
+    <h1><span class="dot"></span>한국 철도망 노선 설계기<button class="btn sm ghost" id="collapse" style="margin-left:auto">－</button></h1>
+    <p>위성지도 위에 노선을 그리고 거리를 잽니다</p>
+  </div>
+  <div class="body">
+
+    <div class="sect">
+      <div class="lbl">배경 지도</div>
+      <select id="baseSel" class="btn" style="text-align:left">
+        <optgroup label="위성 · Esri (키 불필요)">
+          <option value="hybrid" selected>위성 + 지명·도로</option>
+          <option value="sat">위성</option>
+        </optgroup>
+        <optgroup label="일반 지도 · OpenFreeMap (가입·키·제한 없음)">
+          <option value="ofmLiberty">일반 지도 · 역·명소 아이콘</option>
+          <option value="ofmBright">밝은 지도</option>
+          <option value="ofmPositron">단색 지도 · 노선 강조</option>
+          <option value="ofmDark">다크 지도 · 노선 강조</option>
+        </optgroup>
+        <optgroup label="지형 · Esri (키 불필요)">
+          <option value="topo">지형도</option>
+        </optgroup>
+      </select>
+      <label class="tgl" style="margin-top:6px"><input type="checkbox" id="tglKoLabel" checked><span class="box"></span><span class="txt">한국어 지명 우선<div class="sub">OpenFreeMap 지도에 적용</div></span></label>
+      <label class="tgl"><input type="checkbox" id="tglLabelOv"><span class="box"></span><span class="txt">지명 라벨 겹치기 (Esri)<div class="sub">지형도·위성에 지명 추가</div></span></label>
+      <label class="tgl"><input type="checkbox" id="tglRailOv"><span class="box"></span><span class="txt">철도 오버레이 (OpenRailwayMap)<div class="sub">실제 선로·역·분기 · 키 불필요</div></span></label>
+      <div class="status" id="baseStatus"></div>
+      <div class="hint" style="margin-top:6px">모든 배경지도는 <b>가입·API 키 없이</b> 동작합니다. OpenFreeMap 지도는 벡터라 끝까지 확대해도 선명하고, Esri 위성은 z18 이후 마지막 타일을 확대해 보여줍니다. 불러오지 못한 배경은 위에 실패로 표시됩니다.</div>
+    </div>
+
+    <div class="sect">
+      <div class="lbl">참조 노선 레이어</div>
+      <label class="tgl">
+        <input type="checkbox" id="tglSeoul" checked><span class="box"></span>
+        <span class="txt">운영 노선 · 수도권<div class="sub">내장 · 노선색 + 전체 역</div></span>
+      </label>
+      <label class="tgl">
+        <input type="checkbox" id="tglLabels" checked><span class="box"></span>
+        <span class="txt">역 이름 표시<div class="sub">확대(zoom ≥ 13) 시 자동</div></span>
+      </label>
+      <label class="tgl">
+        <input type="checkbox" id="tglGtx"><span class="box"></span>
+        <span class="txt">GTX 주요 코리도<div class="sub">내장 · 근사치(approx)</div></span>
+      </label>
+      <label class="tgl">
+        <input type="checkbox" id="tglPlan"><span class="box"></span>
+        <span class="txt">공사·계획 노선 · 4차 (내장)<div class="sub">근사 · 노선별 색 구분</div></span>
+      </label>
+      <label class="tgl">
+        <input type="checkbox" id="tglPlanLabels" checked><span class="box"></span>
+        <span class="txt">계획 노선 이름표<div class="sub">계획 레이어 켤 때</div></span>
+      </label>
+      <div style="height:1px;background:var(--line);margin:9px 2px"></div>
+      <label class="tgl">
+        <input type="checkbox" id="tglOsm"><span class="box"></span>
+        <span class="txt">OSM 정밀·전국 노선<div class="sub">실제 선로 · 화면범위 로드(실시간)</div></span>
+      </label>
+      <label class="tgl">
+        <input type="checkbox" id="tglOsmSta"><span class="box"></span>
+        <span class="txt">OSM 역 위치·역명<div class="sub">railway=station/halt · 전국</div></span>
+      </label>
+      <label class="tgl">
+        <input type="checkbox" id="tglOsmEnt"><span class="box"></span>
+        <span class="txt">OSM 역 출입구<div class="sub">subway_entrance · 번호 표시</div></span>
+      </label>
+      <div class="row" style="margin-top:9px">
+        <button class="btn sm" id="btnLoadAll">수도권 전체 OSM 불러오기 (수 분 소요)</button>
+      </div>
+      <div id="legend"></div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn sm ghost" id="btnLegend" style="font-size:10.5px">노선 색상표 보기/숨기기</button>
+      </div>
+      <div class="status" id="refStatus"></div>
+    </div>
+
+    <div class="sect">
+      <div class="lbl">행정구역 & 지명</div>
+      <label class="tgl"><input type="checkbox" id="tglNames" checked><span class="box"></span><span class="txt">지명 표시 (시/구/동)<div class="sub">경계와 무관 · 확대에 따라 자동</div></span></label>
+      <label class="tgl"><input type="checkbox" id="tglSido"><span class="box"></span><span class="txt">시·도 경계<div class="sub">GeoJSON · 실시간 로드</div></span></label>
+      <label class="tgl"><input type="checkbox" id="tglSigungu"><span class="box"></span><span class="txt">시·군·구 경계<div class="sub">GeoJSON · 실시간 로드</div></span></label>
+      <label class="tgl"><input type="checkbox" id="tglEmd"><span class="box"></span><span class="txt">읍·면·동 경계<div class="sub">용량 큼 · 느릴 수 있음</div></span></label>
+      <div class="status" id="adminStatus"></div>
+    </div>
+
+    <div class="sect">
+      <div class="lbl">데이터 오버레이 (무료)</div>
+      <label class="tgl"><input type="checkbox" id="tglLtca"><span class="box"></span><span class="txt">토지거래허가구역 (2026-1079)<div class="sub">국토부공고 · 읍면동 단위 집계</div></span></label>
+      <div class="status" id="ltcaStatus"></div>
+      <label class="tgl"><input type="checkbox" id="tglPop"><span class="box"></span><span class="txt">인구 색칠 (시·군·구)<div class="sub">내장 · 2024 근사 · 주요 도시</div></span></label>
+      <label class="tgl"><input type="checkbox" id="tglRoads"><span class="box"></span><span class="txt">주요 도로망 (OSM)<div class="sub">고속/국도/주간선 · 실시간 로드</div></span></label>
+      <div class="row" style="margin-top:8px"><button class="btn sm" id="btnLoadRoads">이 화면 범위에서 도로 불러오기</button></div>
+      <div class="status" id="dataStatus"></div>
+      <div class="hint" style="margin-top:8px">실시간 <b>도로소통·혼잡도</b>는 무료·무인증 API가 없어(대부분 인증키·CORS·유료) 정적 페이지에선 표시할 수 없습니다. 도로망은 인프라 참고용 정적 데이터입니다.</div>
+      <div style="height:1px;background:var(--line);margin:10px 2px"></div>
+      <label class="tgl"><input type="checkbox" id="tglRtp"><span class="box"></span><span class="txt">서울 실시간 인구·혼잡도<div class="sub">유동인구(통신사) · 키 필요·실험적</div></span></label>
+      <input type="text" id="rtpKey" placeholder="서울 OpenAPI 인증키 (기본 sample)" value="sample" style="width:100%;margin-top:6px;background:#161c26;border:1px solid var(--line-strong);color:var(--text);border-radius:8px;padding:7px 9px;font-size:11px;font-family:var(--mono)">
+      <input type="text" id="rtpProxy" placeholder="(선택) CORS 프록시 접두 URL" style="width:100%;margin-top:6px;background:#161c26;border:1px solid var(--line-strong);color:var(--text);border-radius:8px;padding:7px 9px;font-size:11px;font-family:var(--mono)">
+      <div class="row" style="margin-top:6px"><button class="btn sm" id="btnRtp">불러오기 / 새로고침</button></div>
+      <div class="status" id="rtpStatus"></div>
+      <div class="hint" style="margin-top:6px">무료지만 <b>인증키</b>가 필요하고(샘플키는 ‘광화문·덕수궁’만), 서울 API는 <b>HTTP·CORS</b>라 브라우저 직접호출이 대개 막힙니다. 무료키 발급 후 <b>로컬 실행</b>하거나 <b>프록시</b>를 넣어야 표시됩니다.</div>
+    </div>
+
+    <div class="sect">
+      <div class="lbl">내 노선<span id="drawColorWrap" style="display:flex;align-items:center;gap:6px">
+        <span class="hint">색</span><input type="color" id="drawColor" value="#ff3d8b" style="width:26px;height:20px;border:none;background:none;padding:0;cursor:pointer"></span></div>
+      <button class="btn primary" id="btnDraw">＋ 새 노선 그리기</button>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px;margin-top:8px">
+        <button class="btn sm modeBtn on" id="modeStraight" data-mode="straight">직선</button>
+        <button class="btn sm modeBtn" id="modeCurve" data-mode="curved">곡선</button>
+        <button class="btn sm modeBtn" id="modePen" data-mode="freehand">✎ 펜</button>
+      </div>
+      <div class="hint" style="margin-top:9px">
+        <b>직선/곡선</b>은 클릭으로 점을 찍고, <b>✎펜</b>은 지도를 누른 채 드래그해 자유롭게 그립니다. <span class="kbd">Esc</span> 완료 · <span class="kbd">⌫</span> 마지막 점 취소.<br>
+        커서까지 <b>가이드선</b>이 보이고, 노선 선택 후 꼭짓점 드래그·우클릭 삭제·중간 <b>◇</b> 삽입이 가능합니다. 목록의 <b>← 앞잇기 / 뒤잇기 →</b>로 앞뒤 연장, <b>점 목록</b>에서 순서변경·삭제·이동을 할 수 있습니다.
+      </div>
+      <div class="lines" id="lineList" style="margin-top:12px"></div>
+      <div class="total"><span class="l">내 노선 총연장</span><span class="v" id="grandTotal">0.00 km</span></div>
+    </div>
+
+    <div class="sect">
+      <div class="lbl">저장 / 불러오기</div>
+      <div class="grid2">
+        <button class="btn sm" id="btnExport">파일로 저장</button>
+        <button class="btn sm" id="btnImport">파일 불러오기</button>
+      </div>
+      <div class="grid2" style="margin-top:7px">
+        <button class="btn sm ghost" id="btnQuickSave">빠른 저장</button>
+        <button class="btn sm ghost" id="btnQuickLoad">빠른 불러오기</button>
+      </div>
+      <button class="btn sm ghost" id="btnClear" style="margin-top:7px;color:var(--danger)">전체 지우기</button>
+      <input type="file" id="fileInput" class="fileInput" accept="application/json,.json">
+      <div class="status" id="saveStatus"></div>
+    </div>
+
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js"></script>
+<script>
+/* ===== 수도권 역 좌표 (name -> [lat,lng]) : 출처 gaussian37 blog ===== */
+const STA = {
+"가락시장":[37.492522,127.118234],"종로3가":[37.571607,126.991806],"오금":[37.502162,127.128111],"동대문":[37.57142,127.009745],"동대문역사문화공원":[37.565138,127.007896],"충무로":[37.561243,126.99428],"서울":[37.554648,126.972559],"신도림":[37.508725,126.891295],"이촌":[37.522272,126.974345],"왕십리":[37.561533,127.037732],"시청":[37.564718,126.977108],"교대":[37.493415,127.01408],"신설동":[37.575297,127.025087],"강변":[37.535095,127.094681],"까치산":[37.531768,126.846683],"을지로3가":[37.566295,126.99191],"홍대입구":[37.557192,126.925381],"광운대":[37.623632,127.061835],"상봉":[37.596362,127.085032],"망우":[37.59955,127.091909],"영등포구청":[37.52497,126.895951],"신길":[37.517122,126.917169],"을지로4가":[37.566941,126.998079],"합정":[37.549463,126.913739],"공덕":[37.544018,126.951592],"삼각지":[37.534777,126.97311],"약수":[37.55434,127.010655],"신당":[37.565972,127.01782],"동묘앞":[37.572627,127.016429],"석계":[37.614805,127.065851],"도봉산":[37.689313,127.046222],"불광":[37.610469,126.929887],"연신내":[37.619001,126.921008],"금정":[37.372221,126.943429],"수원":[37.265974,126.999874],"원인재":[37.412603,126.687389],"회기":[37.58946,127.057583],"대곡":[37.631626,126.811024],"디지털미디어시티":[37.576646,126.900984],"회룡":[37.724846,127.046895],"판교":[37.394761,127.111217],"오이도":[37.362357,126.738714],"이매":[37.396104,127.12827],"선정릉":[37.51098,127.043593],"종합운동장":[37.510997,127.073642],"천호":[37.538397,127.123572],"창동":[37.653166,127.047731],"사당":[37.47653,126.981685],"노원":[37.655128,127.061368],"군자":[37.557121,127.079542],"건대입구":[37.540693,127.07023],"고속터미널":[37.50481,127.004943],"총신대입구(이수)":[37.486263,126.981989],"대림":[37.49297,126.895801],"가산디지털단지":[37.481072,126.882343],"온수":[37.492258,126.823388],"부평구청":[37.508336,126.720548],"잠실":[37.51395,127.102234],"복정":[37.470047,127.126662],"모란":[37.43213,127.129087],"부평":[37.489493,126.724805],"당산":[37.53438,126.902281],"여의도":[37.521624,126.924191],"동작":[37.502971,126.979306],"김포공항":[37.562434,126.801058],"강남":[37.497175,127.027926],"양재":[37.484147,127.034631],"정자":[37.36706,127.108105],"강남구청":[37.517186,127.04128],"선릉":[37.504503,127.049008],"효창공원앞":[37.539261,126.961351],"태릉입구":[37.617983,127.07512],"검암":[37.569104,126.673728],"주안":[37.464941,126.679923],"인천":[37.476691,126.616936],"인천시청":[37.457405,126.702221],"청량리":[37.580178,127.046835],"중랑":[37.594917,127.076116],"충정로":[37.559973,126.963672],"청구":[37.560245,127.013828],"성신여대입구":[37.592624,127.016403],"보문":[37.585286,127.019381],"계양":[37.571462,126.735637],"기흥":[37.275619,127.115936],"옥수":[37.540685,127.017965],"도곡":[37.490858,127.055381],"수서":[37.487371,127.10188],"용산":[37.529849,126.964561],"종각":[37.570161,126.982923],"종로5가":[37.570926,127.001849],"제기동":[37.578103,127.034893],"을지로입구":[37.566014,126.982618],"탑석":[37.733579,127.088704],"419민주묘지":[37.649593,127.013746],"가오리":[37.641701,127.016792],"화계":[37.634802,127.017519],"한티":[37.496237,127.052873],"구룡":[37.486839,127.058856],"홍제":[37.589066,126.943736],"김유정":[37.818466,127.71434],"남춘천":[37.864007,127.723792],"성균관대":[37.300349,126.97075],"경찰병원":[37.495918,127.12454],"구일":[37.496756,126.870793],"야탑":[37.411185,127.128715],"삼송":[37.653083,126.895558],"화정":[37.634592,126.83265],"영등포시장":[37.522669,126.905139],"상일동":[37.556712,127.166417],"공릉":[37.625742,127.072896],"상도":[37.502834,126.94791],"박촌":[37.553703,126.745077],"구성":[37.298969,127.105664],"인하대":[37.448493,126.649619],"숭의":[37.460789,126.638297],"센트럴파크":[37.393054,126.634729],"국제업무지구":[37.399907,126.630347],"강매":[37.612314,126.843223],"달월":[37.379681,126.745177],"원흥":[37.650658,126.872642],"완정":[37.592928,126.673203],"지평":[37.476444,127.629617],"석바위시장":[37.457611,126.692575],"상왕십리":[37.564354,127.029354],"한양대":[37.555273,127.043655],"뚝섬":[37.547184,127.047367],"성수":[37.544581,127.055961],"청계산입구":[37.447211,127.055664],"북한산우이":[37.663146,127.012789],"구의":[37.537077,127.085916],"잠실나루":[37.520733,127.10379],"잠실새내":[37.511687,127.086162],"삼성":[37.508844,127.06316],"역삼":[37.500622,127.036456],"서초":[37.491897,127.007917],"방배":[37.481426,126.997596],"낙성대":[37.47693,126.963693],"서울대입구":[37.481247,126.952739],"봉천":[37.482362,126.941892],"신림":[37.484201,126.929715],"신대방":[37.487462,126.913149],"구로디지털단지":[37.485266,126.901401],"문래":[37.517933,126.89476],"신촌":[37.555134,126.936893],"이대":[37.556733,126.946013],"아현":[37.557345,126.956141],"용답":[37.561904,127.050899],"신답":[37.57004,127.046481],"도림천":[37.514287,126.882768],"양천구청":[37.512398,126.865819],"신정네거리":[37.520074,126.852912],"용두":[37.574028,127.038091],"지축":[37.648048,126.913951],"구파발":[37.636763,126.918821],"녹번":[37.600927,126.935756],"무악재":[37.582299,126.950291],"독립문":[37.574571,126.957748],"경복궁":[37.575762,126.97353],"안국":[37.576477,126.985443],"동대입구":[37.559052,127.005602],"금호":[37.548034,127.015872],"압구정":[37.527072,127.028461],"신사":[37.516334,127.020114],"잠원":[37.512759,127.01122],"남부터미널":[37.485013,127.016189],"매봉":[37.486947,127.046769],"대치":[37.494612,127.063642],"학여울":[37.496663,127.070594],"대청":[37.493514,127.079532],"일원":[37.483681,127.08439],"당고개":[37.670272,127.079066],"상계":[37.660878,127.073572],"쌍문":[37.648627,127.034709],"수유":[37.638052,127.025732],"미아":[37.62667,127.025983],"미아사거리":[37.613292,127.030053],"길음":[37.603407,127.025053],"한성대입구":[37.588458,127.006221],"혜화":[37.582336,127.001844],"명동":[37.560989,126.986325],"회현":[37.558514,126.978246],"숙대입구":[37.54456,126.972106],"신용산":[37.52917,126.967894],"남태령":[37.463873,126.989134],"남영":[37.541021,126.9713],"노량진":[37.514219,126.942454],"대방":[37.513342,126.926382],"영등포":[37.515504,126.907628],"서빙고":[37.519594,126.988537],"한남":[37.52943,127.009169],"응봉":[37.549946,127.034538],"외대앞":[37.596073,127.063549],"신이문":[37.601854,127.067325],"월계":[37.633212,127.058831],"녹천":[37.644799,127.051269],"개포동":[37.489116,127.06614],"대모산입구":[37.491373,127.07272],"양원":[37.606596,127.107906],"구리":[37.603392,127.143869],"도농":[37.608806,127.161153],"양정":[37.60533,127.19364],"덕소":[37.586781,127.208832],"도심":[37.579622,127.222672],"팔당":[37.547371,127.243939],"운길산":[37.554669,127.310115],"양수":[37.545981,127.329098],"신원":[37.525545,127.372921],"국수":[37.516169,127.399367],"아신":[37.51382,127.443173],"오빈":[37.506062,127.473868],"양평(경의중앙선)":[37.492832,127.491814],"원덕":[37.468672,127.547076],"용문":[37.48223,127.594647],"서울(경의중앙선)":[37.556328,126.969522],"신촌(경의중앙선)":[37.559783,126.942319],"서강대":[37.551881,126.935711],"가좌":[37.568491,126.915487],"수색":[37.580842,126.895611],"화전":[37.602888,126.868387],"행신":[37.612102,126.834146],"능곡":[37.618808,126.820783],"곡산":[37.645676,126.801762],"백마":[37.658239,126.794461],"풍산":[37.672346,126.786243],"일산":[37.682077,126.769846],"탄현":[37.694023,126.761086],"야당":[37.712327,126.761356],"운정":[37.725826,126.767257],"금릉":[37.751322,126.765347],"금촌":[37.766217,126.774644],"월롱":[37.796188,126.792587],"파주":[37.815298,126.792783],"문산":[37.854619,126.788047],"신내":[37.612887,127.103218],"갈매":[37.634118,127.114757],"별내":[37.6420,127.1277],"퇴계원":[37.648311,127.143952],"사릉":[37.65108,127.176933],"금곡":[37.637382,127.207853],"평내호평":[37.653225,127.244493],"천마산":[37.658978,127.285379],"마석":[37.652782,127.311767],"대성리":[37.684071,127.379319],"청평":[37.735488,127.42661],"상천":[37.770246,127.454821],"가평":[37.814536,127.510739],"굴봉산":[37.832067,127.557695],"백양리":[37.830779,127.58933],"강촌":[37.805723,127.634146],"춘천":[37.885054,127.717023],"봉명":[36.801215,127.135763],"쌍용(나사렛대)":[36.793759,127.1214],"아산":[36.792053,127.104361],"배방":[36.777629,127.052991],"온양온천":[36.780483,127.003249],"신창":[36.769502,126.951108],"선바위":[37.451673,127.002303],"경마공원":[37.443885,127.007888],"대공원":[37.435675,127.006523],"과천":[37.433021,126.996568],"정부과천청사":[37.426513,126.98978],"인덕원":[37.401553,126.976715],"평촌":[37.394287,126.963883],"범계":[37.389793,126.950806],"삼동":[37.409522,127.20336],"경기광주":[37.399907,126.630347],"초월":[37.374419,127.299],"곤지암":[37.351315,127.34674],"신둔도예촌":[37.317185,127.40476],"이천":[37.265579,127.44226],"부발":[37.260192,127.490277],"세종대왕릉":[37.295309,127.570938],"여주":[37.282701,127.628607],"구로":[37.503039,126.881966],"금천구청":[37.455626,126.89398],"석수":[37.435047,126.902295],"관악":[37.419232,126.908706],"안양":[37.401592,126.922874],"명학":[37.384653,126.935433],"군포":[37.35356,126.948462],"의왕":[37.320852,126.948217],"화서":[37.283862,126.989627],"독산":[37.466613,126.889249],"세류":[37.245025,127.013222],"병점":[37.207503,127.032731],"세마":[37.187533,127.04318],"오산대":[37.168953,127.063197],"오산":[37.145885,127.06672],"진위":[37.109447,127.062278],"송탄":[37.075696,127.054301],"서정리":[37.056496,127.052819],"지제":[37.0188,127.070444],"평택":[36.990726,127.085159],"성환":[36.916076,127.126964],"직산":[36.870593,127.143904],"두정":[36.833705,127.14896],"천안":[36.810005,127.146826],"당정":[37.344285,126.948345],"서동탄":[37.195504,127.051672],"광명":[37.416182,126.884466],"산본":[37.358101,126.933274],"대야미":[37.328467,126.917332],"반월":[37.312212,126.903524],"상록수":[37.302795,126.866489],"한대앞":[37.309689,126.85344],"중앙":[37.315941,126.838573],"고잔":[37.316777,126.823249],"초지":[37.320646,126.805913],"안산":[37.327082,126.788532],"신길온천":[37.338212,126.765844],"정왕":[37.351735,126.742989],"수리산":[37.349801,126.925365],"개봉":[37.494594,126.85868],"오류동":[37.494526,126.845365],"역곡":[37.485178,126.811502],"부천":[37.48405,126.782686],"송내":[37.4876,126.753664],"백운":[37.483664,126.707704],"동암":[37.471408,126.702896],"제물포":[37.466769,126.656666],"동인천":[37.475276,126.632802],"부개":[37.488418,126.74109],"간석":[37.464737,126.694181],"도원":[37.468446,126.642706],"중동":[37.486562,126.764843],"도화":[37.46607,126.668672],"서울숲":[37.543617,127.044707],"압구정로데오":[37.527381,127.040534],"소사":[37.482753,126.79544],"가천대":[37.448605,127.126697],"태평":[37.440019,127.127709],"서현":[37.385126,127.123592],"수내":[37.378455,127.114322],"미금":[37.350077,127.10891],"오리":[37.339824,127.108942],"보정":[37.312752,127.108196],"죽전":[37.324753,127.107395],"신갈":[37.286102,127.111313],"상갈":[37.26181,127.108847],"청명":[37.259489,127.078934],"영통":[37.251568,127.071394],"망포":[37.245795,127.057353],"매탄권선":[37.252759,127.040566],"수원시청":[37.261911,127.030736],"매교":[37.265481,127.015678],"월곶":[37.391769,126.742699],"소래포구":[37.40095,126.733522],"인천논현":[37.400614,126.722478],"호구포":[37.401637,126.708627],"남동인더스파크":[37.407722,126.695216],"연수":[37.417804,126.67894],"송도":[37.428514,126.657772],"신포":[37.46874,126.623853],"방학":[37.667503,127.044273],"도봉":[37.679563,127.045595],"망월사":[37.709914,127.047455],"의정부":[37.738415,127.045958],"가능":[37.748577,127.044213],"녹양":[37.75938,127.042292],"양주":[37.774381,127.044708],"덕계":[37.818486,127.056486],"덕정":[37.843188,127.061277],"지행":[37.892334,127.055716],"동두천중앙":[37.901885,127.056482],"보산":[37.913702,127.057277],"동두천":[37.927878,127.05479],"소요산":[37.9481,127.061034],"원당":[37.653324,126.843041],"백석":[37.643114,126.78787],"마두":[37.652206,126.77762],"정발산":[37.659477,126.773359],"주엽":[37.670072,126.761334],"대화":[37.676087,126.747569],"방화":[37.577446,126.812741],"개화산":[37.572399,126.806171],"송정":[37.561184,126.811973],"마곡":[37.560183,126.825448],"발산":[37.558598,126.837668],"우장산":[37.548768,126.836318],"화곡":[37.541513,126.840461],"신정":[37.524997,126.856191],"목동":[37.526065,126.864931],"오목교":[37.524496,126.875181],"양평":[37.525648,126.885778],"여의나루":[37.527098,126.932901],"마포":[37.539574,126.945932],"애오개":[37.553736,126.95682],"서대문":[37.565773,126.966641],"광화문":[37.571026,126.976669],"신금호":[37.554548,127.020331],"행당":[37.557322,127.029476],"마장":[37.5661,127.042973],"답십리":[37.566747,127.052704],"장한평":[37.56144,127.064623],"아차산":[37.551691,127.089761],"광나루":[37.545303,127.10357],"강동":[37.535804,127.132481],"길동":[37.537801,127.140004],"굽은다리":[37.545477,127.142853],"명일":[37.55137,127.143999],"고덕":[37.555004,127.154151],"둔촌동":[37.527788,127.136248],"올림픽공원":[37.516078,127.130848],"방이":[37.508857,127.126133],"개롱":[37.498079,127.13482],"거여":[37.493105,127.14415],"마천":[37.49499,127.152781],"응암":[37.598605,126.915577],"역촌":[37.606021,126.922744],"독바위":[37.618456,126.933031],"구산":[37.611377,126.91727],"새절":[37.591148,126.913629],"증산":[37.583876,126.909645],"월드컵경기장":[37.569532,126.899298],"마포구청":[37.563515,126.903343],"망원":[37.556094,126.910052],"상수":[37.547716,126.922852],"광흥창":[37.547456,126.931993],"대흥":[37.547771,126.942069],"녹사평":[37.534675,126.986695],"이태원":[37.534488,126.994302],"한강진":[37.539631,127.001725],"버티고개":[37.548013,127.007055],"창신":[37.579661,127.015241],"안암":[37.586272,127.029005],"고려대":[37.590508,127.036296],"월곡":[37.601948,127.041518],"상월곡":[37.606377,127.048491],"돌곶이":[37.610537,127.056431],"화랑대":[37.620064,127.084689],"봉화산":[37.617283,127.091401],"장암":[37.700109,127.053196],"수락산":[37.67785,127.055315],"마들":[37.66494,127.057675],"중계":[37.644583,127.064303],"하계":[37.636352,127.06799],"먹골":[37.610637,127.077725],"중화":[37.602545,127.079264],"면목":[37.588579,127.087503],"사가정":[37.580894,127.088478],"용마산":[37.573647,127.086727],"중곡":[37.565923,127.08432],"어린이대공원":[37.548014,127.074658],"뚝섬유원지":[37.53154,127.066704],"청담":[37.519365,127.05335],"학동":[37.514229,127.031656],"논현":[37.511093,127.021415],"반포":[37.508178,127.011727],"내방":[37.487618,126.993513],"남성":[37.484596,126.971251],"숭실대입구":[37.496029,126.953822],"장승배기":[37.504898,126.93915],"신대방삼거리":[37.499701,126.928276],"보라매":[37.499872,126.920428],"신풍":[37.50008,126.90993],"남구로":[37.486056,126.887249],"철산":[37.47605,126.867911],"광명사거리":[37.479252,126.854876],"천왕":[37.486637,126.838713],"까치울":[37.506207,126.810939],"부천종합운동장":[37.50538,126.797337],"춘의":[37.503663,126.787036],"신중동":[37.503048,126.77596],"부천시청":[37.504631,126.763538],"상동":[37.505781,126.753083],"삼산체육관":[37.506411,126.742153],"굴포천":[37.506997,126.73128],"암사":[37.55021,127.127562],"강동구청":[37.530341,127.120508],"몽촌토성":[37.517409,127.112359],"석촌":[37.505431,127.106979],"송파":[37.499703,127.112183],"문정":[37.485855,127.1225],"장지":[37.478703,127.126191],"산성":[37.457122,127.149908],"남한산성입구":[37.451535,127.159816],"단대오거리":[37.44521,127.156866],"신흥":[37.440918,127.147564],"수진":[37.437428,127.140722],"귤현":[37.566379,126.742654],"임학":[37.545059,126.738665],"계산":[37.543238,126.728128],"경인교대입구":[37.538157,126.722597],"작전":[37.530415,126.722527],"갈산":[37.517268,126.721514],"부평시장":[37.498383,126.722244],"동수":[37.485312,126.718247],"부평삼거리":[37.477679,126.710208],"간석오거리":[37.467048,126.707938],"예술회관":[37.449396,126.701012],"인천터미널":[37.442383,126.699706],"문학경기장":[37.434935,126.698579],"선학":[37.426684,126.698863],"신연수":[37.41804,126.693863],"동춘":[37.404737,126.681015],"동막":[37.397878,126.674005],"캠퍼스타운":[37.387855,126.661673],"테크노파크":[37.382268,126.656365],"지식정보단지":[37.378384,126.645168],"인천대입구":[37.386007,126.639484],"검단오류":[37.594877,126.627178],"왕길":[37.59518,126.642696],"검단사거리":[37.60185,126.657108],"마전":[37.597566,126.666998],"독정":[37.585212,126.675844],"검바위":[37.561405,126.677566],"아시아드경기장":[37.5517,126.677122],"서구청":[37.543742,126.676787],"가정":[37.524649,126.675539],"가정중앙시장":[37.517054,126.676672],"석남":[37.506193,126.676203],"서부여성회관":[37.506193,126.676203],"인천가좌":[37.4897,126.675208],"가재울":[37.484192,126.683673],"주안국가산단":[37.473703,126.68113],"시민공원":[37.458335,126.681192],"석천사거리":[37.456805,126.709986],"모래내시장":[37.45583,126.719298],"만수":[37.454911,126.732094],"남동구청":[37.448161,126.736939],"인천대공원":[37.448769,126.752618],"운연":[37.440127,126.75997],"개화":[37.578608,126.798153],"공항시장":[37.563726,126.810678],"신방화":[37.567532,126.816601],"마곡나루":[37.567336,126.829497],"양천향교":[37.568381,126.841333],"가양":[37.561391,126.854456],"증미":[37.557402,126.861939],"등촌":[37.550632,126.865689],"염창":[37.546936,126.874916],"신목동":[37.544277,126.88308],"선유도":[37.53802,126.893525],"국회의사당":[37.528105,126.917874],"샛강":[37.517274,126.928422],"노들":[37.512887,126.953222],"흑석":[37.50877,126.963708],"구반포":[37.501364,126.987332],"신반포":[37.503415,126.995925],"사평":[37.504206,127.015259],"신논현":[37.504598,127.02506],"언주":[37.507287,127.033868],"삼성중앙":[37.513011,127.053282],"봉은사":[37.514219,127.060245],"청라국제도시":[37.555878,126.625327],"운서":[37.492904,126.49379],"공항화물청사":[37.458366,126.476241],"인천국제공항":[37.447464,126.452508],"영종":[37.511466,126.5237],"양재시민의숲":[37.470023,127.03842],"김량장":[37.237247,127.198781],"운동장·송담대":[37.237845,127.209198],"고진":[37.24484,127.214251],"보평":[37.258965,127.218457],"둔전":[37.267051,127.21364],"전대·에버랜드":[37.285342,127.219561],"발곡":[37.727048,127.052803],"범골":[37.728755,127.04353],"경전철의정부":[37.737202,127.043257],"의정부시청":[37.739256,127.034781],"흥선":[37.743302,127.037023],"의정부중앙":[37.743676,127.049565],"동오":[37.745271,127.056947],"새말":[37.748885,127.06362],"경기도청북부청사":[37.75059,127.071495],"효자":[37.754025,127.076902],"곤제":[37.750471,127.083715],"어룡":[37.742802,127.085035],"송산":[37.737279,127.087159],"솔밭공원":[37.656088,127.013252],"삼양":[37.627165,127.018152],"삼양사거리":[37.621512,127.02048],"솔샘":[37.62124,127.013528],"북한산보국문":[37.612343,127.008009],"정릉":[37.602798,127.01349],"동천":[37.337928,127.102976],"수지구청":[37.322702,127.095026],"성복":[37.313335,127.0801],"상현":[37.297664,127.069342],"광교중앙":[37.288617,127.051478],"광교":[37.30211,127.044483],"강남대":[37.270161,127.126033],"지석":[37.269606,127.136515],"어정":[37.274917,127.143714],"동백":[37.269043,127.152716],"초당":[37.260752,127.159443],"삼가":[37.242115,127.168075],"시청·용인대":[37.239151,127.178406],"명지대":[37.237964,127.190294],"양촌":[37.6414,126.6293],"구래":[37.6440,126.6388],"마산":[37.6378,126.6537],"장기":[37.6389,126.6667],"운양":[37.6470,126.6800],"걸포북변":[37.6197,126.7138],"사우(김포시청)":[37.6153,126.7178],"풍무":[37.6120,126.7331],"고촌":[37.6001,126.7699],"강일":[37.5566,127.1758],"미사":[37.5631,127.1929],"하남풍산":[37.5521,127.2039],"하남시청":[37.5420,127.2063],"하남검단산":[37.5398,127.2231],"별내별가람":[37.6678,127.1161],"오남":[37.7053,127.1912],"진접":[37.7198,127.2032],"암사역사공원":[37.5547,127.1400],"장자호수공원":[37.5877,127.1380],"동구릉":[37.6111,127.1380],"다산":[37.6242,127.1497],"아라":[37.5830,126.7010],"신검단중앙":[37.6045,126.6790],"검단호수공원":[37.6015,126.6600],"송도달빛축제공원":[37.3785,126.6320],"원종":[37.5306,126.8006],"소새울":[37.4714,126.7930],"시흥대야":[37.4455,126.7969],"신천":[37.4310,126.7930],"신현":[37.4128,126.7861],"시흥시청":[37.3803,126.8036],"시흥능곡":[37.3706,126.8090],"달미":[37.3565,126.8146],"선부":[37.3460,126.8190],"시우":[37.3128,126.7969],"원시":[37.3013,126.7873]
+};
+
+/* ===== 노선 정의: 색 + 운행순서 세그먼트(역명) ===== */
+const LINES = {
+ "1호선":{color:"#0052A4",segs:[
+   ["소요산","동두천","보산","동두천중앙","지행","덕정","덕계","양주","녹양","가능","의정부","회룡","망월사","도봉산","도봉","방학","창동","녹천","월계","광운대","석계","신이문","외대앞","회기","청량리","제기동","신설동","동묘앞","동대문","종로5가","종로3가","종각","시청","서울","남영","용산","노량진","대방","신길","영등포","신도림","구로"],
+   ["구로","구일","개봉","오류동","역곡","소사","부천","중동","송내","부개","부평","백운","동암","간석","주안","도화","제물포","도원","동인천","인천"],
+   ["구로","가산디지털단지","독산","금천구청","석수","관악","안양","명학","금정","군포","당정","의왕","성균관대","화서","수원","세류","병점","세마","오산대","오산","진위","송탄","서정리","지제","평택","성환","직산","두정","천안","봉명","쌍용(나사렛대)","아산","배방","온양온천","신창"],
+   ["금천구청","광명"],["병점","서동탄"]
+ ]},
+ "2호선":{color:"#00A84D",segs:[
+   ["시청","을지로입구","을지로3가","을지로4가","동대문역사문화공원","신당","상왕십리","왕십리","한양대","뚝섬","성수","건대입구","구의","강변","잠실나루","잠실","잠실새내","종합운동장","삼성","선릉","역삼","강남","교대","서초","방배","사당","낙성대","서울대입구","봉천","신림","신대방","구로디지털단지","대림","신도림","문래","영등포구청","당산","합정","홍대입구","신촌","이대","아현","충정로","시청"],
+   ["성수","용답","신답","용두","신설동"],
+   ["신도림","도림천","양천구청","신정네거리","까치산"]
+ ]},
+ "3호선":{color:"#EF7C1C",segs:[
+   ["대화","주엽","정발산","마두","백석","대곡","화정","원당","원흥","삼송","지축","구파발","연신내","불광","녹번","홍제","무악재","독립문","경복궁","안국","종로3가","을지로3가","충무로","동대입구","약수","금호","옥수","압구정","신사","잠원","고속터미널","교대","남부터미널","양재","매봉","도곡","대치","학여울","대청","일원","수서","가락시장","경찰병원","오금"]
+ ]},
+ "4호선":{color:"#00A5DE",segs:[
+   ["진접","오남","별내별가람","당고개","상계","노원","창동","쌍문","수유","미아","미아사거리","길음","성신여대입구","한성대입구","혜화","동대문","동대문역사문화공원","충무로","명동","회현","서울","숙대입구","삼각지","신용산","이촌","동작","총신대입구(이수)","사당","남태령","선바위","경마공원","대공원","과천","정부과천청사","인덕원","평촌","범계","금정","산본","수리산","대야미","반월","상록수","한대앞","중앙","고잔","초지","안산","신길온천","정왕","오이도"]
+ ]},
+ "5호선":{color:"#996CAC",segs:[
+   ["방화","개화산","김포공항","송정","마곡","발산","우장산","화곡","까치산","신정","목동","오목교","양평","영등포구청","영등포시장","신길","여의도","여의나루","마포","공덕","애오개","충정로","서대문","광화문","종로3가","을지로4가","동대문역사문화공원","청구","신금호","행당","왕십리","마장","답십리","장한평","군자","아차산","광나루","천호","강동","길동","굽은다리","명일","고덕","상일동","강일","미사","하남풍산","하남시청","하남검단산"],
+   ["강동","둔촌동","올림픽공원","방이","오금","개롱","거여","마천"]
+ ]},
+ "6호선":{color:"#CD7C2F",segs:[
+   ["응암","새절","증산","디지털미디어시티","월드컵경기장","마포구청","망원","합정","상수","광흥창","대흥","공덕","효창공원앞","삼각지","녹사평","이태원","한강진","버티고개","약수","청구","신당","동묘앞","창신","보문","안암","고려대","월곡","상월곡","돌곶이","석계","태릉입구","화랑대","봉화산","신내"],
+   ["응암","역촌","불광","독바위","연신내","구산","새절"]
+ ]},
+ "7호선":{color:"#747F00",segs:[
+   ["장암","도봉산","수락산","마들","노원","중계","하계","공릉","태릉입구","먹골","중화","상봉","면목","사가정","용마산","중곡","군자","어린이대공원","건대입구","뚝섬유원지","청담","강남구청","학동","논현","반포","고속터미널","내방","총신대입구(이수)","남성","숭실대입구","상도","장승배기","신대방삼거리","보라매","신풍","대림","남구로","가산디지털단지","철산","광명사거리","천왕","온수","까치울","부천종합운동장","춘의","신중동","부천시청","상동","삼산체육관","굴포천","부평구청","석남"]
+ ]},
+ "8호선":{color:"#E6186C",segs:[
+   ["별내","다산","동구릉","구리","장자호수공원","암사역사공원","암사","강동구청","천호","몽촌토성","잠실","석촌","송파","가락시장","문정","장지","복정","산성","남한산성입구","단대오거리","신흥","수진","모란"]
+ ]},
+ "9호선":{color:"#BB8336",segs:[
+   ["개화","김포공항","공항시장","신방화","마곡나루","양천향교","가양","증미","등촌","염창","신목동","선유도","당산","국회의사당","여의도","샛강","노량진","노들","흑석","동작","구반포","신반포","고속터미널","사평","신논현","언주","선정릉","삼성중앙","봉은사","종합운동장","석촌","올림픽공원"]
+ ]},
+ "수인분당선":{color:"#FABE00",segs:[
+   ["청량리","왕십리","서울숲","압구정로데오","강남구청","선정릉","선릉","한티","도곡","구룡","개포동","대모산입구","수서","복정","가천대","태평","모란","야탑","이매","서현","수내","정자","미금","오리","죽전","보정","구성","신갈","기흥","상갈","청명","영통","망포","매탄권선","수원시청","매교","수원"],
+   ["인천","신포","숭의","인하대","송도","연수","원인재","남동인더스파크","호구포","인천논현","소래포구","월곶","달월","오이도","정왕","신길온천","안산","초지","고잔","중앙","한대앞"]
+ ]},
+ "신분당선":{color:"#D4003B",segs:[
+   ["신사","논현","신논현","강남","양재","양재시민의숲","청계산입구","판교","정자","미금","동천","수지구청","성복","상현","광교중앙","광교"]
+ ]},
+ "경의중앙선":{color:"#77C4A3",segs:[
+   ["문산","파주","월롱","금촌","금릉","운정","야당","탄현","일산","풍산","백마","곡산","능곡","대곡","행신","화전","수색","디지털미디어시티","가좌","홍대입구","서강대","공덕","효창공원앞","용산","이촌","서빙고","한남","옥수","응봉","왕십리","청량리","회기","중랑","상봉","망우","양원","구리","도농","양정","덕소","도심","팔당","운길산","양수","신원","국수","아신","오빈","양평(경의중앙선)","원덕","용문","지평"],
+   ["가좌","신촌(경의중앙선)","서울(경의중앙선)"]
+ ]},
+ "경춘선":{color:"#178C72",segs:[
+   ["청량리","회기","중랑","상봉","망우","신내","갈매","별내","퇴계원","사릉","금곡","평내호평","천마산","마석","대성리","청평","상천","가평","굴봉산","백양리","강촌","김유정","남춘천","춘천"]
+ ]},
+ "공항철도":{color:"#0090D2",segs:[
+   ["서울","공덕","홍대입구","디지털미디어시티","마곡나루","김포공항","계양","검암","청라국제도시","영종","운서","공항화물청사","인천국제공항"]
+ ]},
+ "경강선":{color:"#003DA5",segs:[
+   ["판교","이매","삼동","초월","곤지암","신둔도예촌","이천","부발","세종대왕릉","여주"]
+ ]},
+ "우이신설선":{color:"#B0CE18",segs:[
+   ["북한산우이","솔밭공원","419민주묘지","가오리","화계","삼양","삼양사거리","솔샘","북한산보국문","정릉","성신여대입구","보문","신설동"]
+ ]},
+ "인천1호선":{color:"#7CA8D5",segs:[
+   ["검단호수공원","신검단중앙","아라","계양","귤현","박촌","임학","계산","경인교대입구","작전","갈산","부평구청","부평시장","부평","동수","부평삼거리","간석오거리","인천시청","예술회관","인천터미널","문학경기장","선학","신연수","원인재","동춘","동막","캠퍼스타운","테크노파크","지식정보단지","인천대입구","센트럴파크","국제업무지구","송도달빛축제공원"]
+ ]},
+ "서해선":{color:"#8FC31F",segs:[
+   ["일산","대곡","능곡","김포공항","원종","부천종합운동장","소사","소새울","시흥대야","신천","신현","시흥시청","시흥능곡","달미","선부","초지","시우","원시"]
+ ]},
+ "인천2호선":{color:"#F5A200",segs:[
+   ["검단오류","왕길","검단사거리","마전","독정","검바위","아시아드경기장","서구청","가정","가정중앙시장","석남","서부여성회관","인천가좌","가재울","주안국가산단","시민공원","석천사거리","모래내시장","만수","남동구청","인천대공원","운연"]
+ ]},
+ "의정부경전철":{color:"#FDA600",segs:[
+   ["발곡","회룡","범골","경전철의정부","의정부시청","흥선","의정부중앙","동오","새말","경기도청북부청사","효자","곤제","어룡","송산","탑석"]
+ ]},
+ "용인에버라인":{color:"#6FB245",segs:[
+   ["기흥","강남대","지석","어정","동백","초당","삼가","시청·용인대","명지대","김량장","운동장·송담대","고진","보평","둔전","전대·에버랜드"]
+ ]},
+ "김포골드라인":{color:"#A17800",segs:[
+   ["양촌","구래","마산","장기","운양","걸포북변","사우(김포시청)","풍무","고촌","김포공항"]
+ ]}
+};
+
+/* ===================== 지도 ===================== */
+const map = L.map('map',{ zoomControl:false, minZoom:5, maxZoom:21, preferCanvas:true, doubleClickZoom:false }).setView([37.5665,126.9780], 11);
+L.control.zoom({position:'bottomright'}).addTo(map);
+L.control.scale({position:'bottomright',imperial:false,metric:true}).addTo(map);
+
+/* ===================== 배경 지도 (0 베이스 재구성) =====================
+   원칙: 가입·API 키·도메인 등록 없이 브라우저에서 바로 쓰는 소스만 사용.
+   - 래스터: Esri ArcGIS Online 공개 타일 (위성/지명/도로/지형)
+   - 벡터:   OpenFreeMap (무가입·무키·무제한, OpenMapTiles 스키마) → MapLibre GL로 렌더
+   - 오버레이: OpenRailwayMap
+   maxNativeZoom = 제공처가 실제로 가진 최대 타일. 이를 넘기면 마지막 타일을 확대 표시
+   (Esri는 데이터 없는 줌에서 'Map data not yet available' 이미지를 200으로 주므로 보수적으로 설정). */
+const ESRI='https://server.arcgisonline.com/ArcGIS/rest/services/';
+function rasterTile(url,nativeZ,attr,extra){
+  return L.tileLayer(url,Object.assign({maxZoom:21,maxNativeZoom:nativeZ,attribution:attr,keepBuffer:4,updateWhenZooming:false},extra||{}));
+}
+const rasters={
+  sat:   rasterTile(ESRI+'World_Imagery/MapServer/tile/{z}/{y}/{x}',18,'Imagery © Esri, Maxar, Earthstar Geographics'),
+  labels:rasterTile(ESRI+'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',16,'',{zIndex:3}),
+  roads: rasterTile(ESRI+'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',16,'',{zIndex:2,opacity:.85}),
+  topo:  rasterTile(ESRI+'World_Topo_Map/MapServer/tile/{z}/{y}/{x}',17,'© Esri')
+};
+const railOverlay=rasterTile('https://{s}.tiles.openrailwaymap.org/standard/{z}/{x}/{y}.png',19,'© OpenRailwayMap / OpenStreetMap contributors',{subdomains:'abc',opacity:.85,zIndex:5});
+const OFM_STYLE={
+  ofmLiberty:'https://tiles.openfreemap.org/styles/liberty',
+  ofmBright:'https://tiles.openfreemap.org/styles/bright',
+  ofmPositron:'https://tiles.openfreemap.org/styles/positron',
+  ofmDark:'https://tiles.openfreemap.org/styles/positron'
+};
+const BASE_NAME={hybrid:'Esri 위성+지명',sat:'Esri 위성',topo:'Esri 지형도',ofmLiberty:'OpenFreeMap 일반',ofmBright:'OpenFreeMap 밝은',ofmPositron:'OpenFreeMap 단색',ofmDark:'OpenFreeMap 다크'};
+const HAS_GL = (typeof L.maplibreGL==='function' && typeof maplibregl!=='undefined');
+let glLayer=null, baseToken=0;
+
+/* 상태 표시 */
+const baseStatusEl=document.getElementById('baseStatus');
+function setBaseStatus(m,c){ baseStatusEl.textContent=m||''; baseStatusEl.className='status '+(c||''); }
+
+/* 래스터 헬스체크: 타일이 하나도 안 뜨고 오류만 쌓이면 실패로 표시 */
+function watchRaster(layer,label,token,isOverlay){
+  let ok=0, err=0;
+  const onLoad=()=>{ ok++; };
+  const onErr=ev=>{ err++; if(ev.tile) ev.tile.style.visibility='hidden';
+    if(ok===0 && err>=6 && token===baseToken) setBaseStatus(`${label}: 현재 네트워크에서 불러오지 못했습니다. `+(isOverlay?'이 오버레이는 꺼 두셔도 됩니다.':'다른 배경을 선택해 주세요.'),'err'); };
+  layer.on('tileload',onLoad); layer.on('tileerror',onErr);
+  return ()=>{ layer.off('tileload',onLoad); layer.off('tileerror',onErr); };
+}
+let unwatch=[];
+
+/* OpenFreeMap 라벨을 한국어 우선으로 (도로번호 등 name이 아닌 라벨은 건드리지 않음) */
+function applyKoLabels(m){
+  if(!document.getElementById('tglKoLabel').checked) return;
+  const st=m.getStyle(); if(!st||!st.layers) return;
+  st.layers.forEach(l=>{
+    if(l.type!=='symbol'||!l.layout||!l.layout['text-field']) return;
+    if(!/name/.test(JSON.stringify(l.layout['text-field']))) return;
+    try{ m.setLayoutProperty(l.id,'text-field',['coalesce',['get','name:ko'],['get','name'],['get','name:latin']]); }catch(_){}
+  });
+}
+function addVector(mode,token){
+  if(!HAS_GL){ setBaseStatus('벡터 지도 라이브러리(MapLibre)를 불러오지 못했습니다. 위성·지형도를 사용해 주세요.','err'); return; }
+  glLayer=L.maplibreGL({
+    style:OFM_STYLE[mode],
+    attribution:'© <a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> © OpenMapTiles © OpenStreetMap contributors',
+    localIdeographFontFamily:"'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif"
+  }).addTo(map);
+  const cont=glLayer.getContainer();
+  if(cont) cont.style.filter = mode==='ofmDark' ? 'invert(1) hue-rotate(180deg) brightness(.92) contrast(.92)' : '';
+  const m=glLayer.getMaplibreMap(); let loaded=false;
+  m.once('load',()=>{ loaded=true; applyKoLabels(m); if(token===baseToken) setBaseStatus(''); });
+  m.on('error',()=>{ if(!loaded && token===baseToken) setBaseStatus(`${BASE_NAME[mode]}: 불러오는 중 오류가 있었습니다. 계속 비어 있으면 다른 배경을 선택해 주세요.`,'err'); });
+  setTimeout(()=>{ if(!loaded && token===baseToken) setBaseStatus(`${BASE_NAME[mode]}: 응답이 느리거나 차단되었습니다. 다른 배경을 선택해 주세요.`,'err'); },15000);
+}
+function setBase(mode){
+  const token=++baseToken; setBaseStatus('');
+  unwatch.forEach(f=>f()); unwatch=[];
+  Object.values(rasters).forEach(l=>map.removeLayer(l));
+  if(glLayer){ map.removeLayer(glLayer); glLayer=null; }
+  const add=(l,label)=>{ l.addTo(map); unwatch.push(watchRaster(l,label,token)); };
+  if(mode==='hybrid'){ add(rasters.sat,'Esri 위성'); add(rasters.roads,'Esri 도로'); add(rasters.labels,'Esri 지명'); }
+  else if(mode==='sat'){ add(rasters.sat,'Esri 위성'); }
+  else if(mode==='topo'){ add(rasters.topo,'Esri 지형도'); }
+  else if(OFM_STYLE[mode]){ addVector(mode,token); }
+  if(document.getElementById('tglLabelOv').checked && mode!=='hybrid'){ add(rasters.labels,'Esri 지명'); }
+  if(document.getElementById('tglRailOv').checked){ railOverlay.addTo(map); }
+}
+if(!HAS_GL){ document.querySelectorAll('#baseSel option[value^="ofm"]').forEach(o=>{ o.disabled=true; o.textContent+=' (불러오기 실패)'; }); }
+setBase('hybrid');
+document.getElementById('baseSel').addEventListener('change',e=>setBase(e.target.value));
+document.getElementById('tglLabelOv').addEventListener('change',()=>setBase(document.getElementById('baseSel').value));
+document.getElementById('tglKoLabel').addEventListener('change',()=>{ const v=document.getElementById('baseSel').value; if(OFM_STYLE[v]) setBase(v); });
+let railUnwatch=null;
+document.getElementById('tglRailOv').addEventListener('change',e=>{
+  if(e.target.checked){ railOverlay.addTo(map); railUnwatch=watchRaster(railOverlay,'OpenRailwayMap',baseToken,true); }
+  else { map.removeLayer(railOverlay); if(railUnwatch){ railUnwatch(); railUnwatch=null; } }
+});
+
+const seoulLines = L.layerGroup();   // 내장 노선 폴리라인
+const seoulDots  = L.layerGroup();   // 내장 역 점
+const seoulLabels= L.layerGroup();   // 역 이름
+const gtxLayer   = L.layerGroup();
+const consLayer  = L.layerGroup();
+const osmLayer   = L.layerGroup();
+const myLayer    = L.layerGroup().addTo(map);
+const loadedOsmIds = new Set();
+
+function segMeters(a,b){ return map.distance(L.latLng(a[0],a[1]),L.latLng(b[0],b[1])); }
+function pathMeters(pts){ let m=0; for(let i=1;i<pts.length;i++) m+=segMeters(pts[i-1],pts[i]); return m; }
+function fmt(m){ return m>=1000?(m/1000).toFixed(2)+' km':Math.round(m)+' m'; }
+function fmtKm(m){ return (m/1000).toFixed(2)+' km'; }
+
+/* ---- 내장 수도권 노선/역 렌더 ---- */
+function buildSeoul(){
+  // 노선 폴리라인
+  Object.entries(LINES).forEach(([name,def])=>{
+    def.segs.forEach(seg=>{
+      const pts=seg.map(s=>STA[s]).filter(Boolean);
+      if(pts.length>=2){
+        L.polyline(pts,{color:def.color,weight:3.2,opacity:.9,interactive:false}).addTo(seoulLines);
+      }
+    });
+  });
+  // 역 점 (전체)
+  Object.entries(STA).forEach(([name,c])=>{
+    L.circleMarker(c,{radius:2.7,color:'#0d1117',weight:1.2,fillColor:'#eef3f8',fillOpacity:1,interactive:false}).addTo(seoulDots);
+  });
+}
+function refreshLabels(){
+  seoulLabels.clearLayers();
+  if(!document.getElementById('tglSeoul').checked) return;
+  if(!document.getElementById('tglLabels').checked) return;
+  if(map.getZoom()<13) return;
+  const b=map.getBounds();
+  Object.entries(STA).forEach(([name,c])=>{
+    if(b.contains(c)){
+      L.marker(c,{icon:L.divIcon({className:'sta-label',html:name,iconSize:[0,0],iconAnchor:[-5,6]}),interactive:false}).addTo(seoulLabels);
+    }
+  });
+}
+buildSeoul();
+seoulLines.addTo(map); seoulDots.addTo(map); seoulLabels.addTo(map);
+map.on('zoomend moveend', refreshLabels);
+refreshLabels();
+
+document.getElementById('tglSeoul').addEventListener('change',e=>{
+  if(e.target.checked){ seoulLines.addTo(map); seoulDots.addTo(map); seoulLabels.addTo(map); refreshLabels(); }
+  else { map.removeLayer(seoulLines); map.removeLayer(seoulDots); map.removeLayer(seoulLabels); }
+});
+document.getElementById('tglLabels').addEventListener('change',refreshLabels);
+
+/* ---- 색상표(legend) ---- */
+const legendEl=document.getElementById('legend');
+document.getElementById('btnLegend').addEventListener('click',()=>legendEl.classList.toggle('show'));
+function buildLegend(){
+  let h='<div class="grp">운영 · 수도권</div>'+Object.entries(LINES).map(([n,d])=>`<span class="li"><span class="sw" style="background:${d.color}"></span>${n}</span>`).join('');
+  h+='<div class="grp">GTX · 근사</div>'+Object.values(GTX).map(g=>`<span class="li"><span class="sw" style="background:${g.color}"></span>${g.name.replace(' (근사)','')}</span>`).join('');
+  h+='<div class="grp">공사·계획 4차 · 근사</div>'+PLANNED.map(p=>`<span class="li" style="color:${p.color}"><span class="sw dash"></span><span style="color:var(--muted)">${p.name}</span></span>`).join('');
+  legendEl.innerHTML=h;
+}
+
+/* ===================== GTX 근사 ===================== */
+const GTX={
+ A:{color:"#8b1e3f",name:"GTX-A (근사)",pts:[[37.712,126.769],[37.669,126.746],[37.635,126.812],[37.619,126.921],[37.556,126.970],[37.509,127.063],[37.487,127.101],[37.393,127.111],[37.302,127.108],[37.201,127.099]]},
+ B:{color:"#0d6b4f",name:"GTX-B (근사)",pts:[[37.383,126.643],[37.457,126.700],[37.489,126.724],[37.505,126.803],[37.508,126.891],[37.521,126.924],[37.529,126.965],[37.556,126.970],[37.580,127.047],[37.599,127.092],[37.647,127.121],[37.700,127.180],[37.660,127.310]]},
+ C:{color:"#f57200",name:"GTX-C (근사)",pts:[[37.843,127.061],[37.738,127.046],[37.653,127.047],[37.623,127.061],[37.580,127.047],[37.509,127.063],[37.484,127.034],[37.427,126.998],[37.372,126.943],[37.266,127.000]]}
+};
+let gtxBuilt=false;
+function buildGtx(){ if(gtxBuilt)return; gtxBuilt=true;
+  Object.values(GTX).forEach(g=>{
+    L.polyline(g.pts,{color:g.color,weight:4,opacity:.9,dashArray:'2 6',interactive:false}).addTo(gtxLayer);
+  });
+}
+document.getElementById('tglGtx').addEventListener('change',e=>{ if(e.target.checked){buildGtx();gtxLayer.addTo(map);} else map.removeLayer(gtxLayer); });
+
+/* ===================== 공사·계획 4차 국가철도망 (내장·근사) ===================== */
+/* path 요소: 문자열=STA 역좌표, [lat,lng]=수동 근사좌표. 실제 확정선형 아님(계획/근사). */
+const PLANNED=[
+ {name:"신안산선", path:["여의도","영등포","신풍","광명",[37.383,126.878],"중앙","한대앞"]},
+ {name:"월곶판교선", path:["월곶",[37.386,126.803],"광명","인덕원","판교"]},
+ {name:"인덕원동탄선", path:["인덕원","평촌",[37.300,127.010],"병점",[37.2005,127.0994]]},
+ {name:"서해선 원시~서화성~홍성(연결·근사)", stations:[
+   ["원시",[37.3013,126.7873],false],
+   ["서화성(송산)",[37.2050,126.7100],true],
+   ["안중",[36.9950,126.8500],true],
+   ["인주",[36.8800,126.8200],true],
+   ["합덕",[36.7740,126.7800],true],
+   ["홍성",[36.6015,126.6640],true]
+ ]},
+ {name:"신분당 신사~용산", path:["신사",[37.523,126.990],"용산"]},
+ {name:"신분당 광교~호매실", path:["광교",[37.279,126.955]]},
+ {name:"위례신사선", path:["신사",[37.494,127.060],[37.480,127.145]]},
+ {name:"동북선", path:["왕십리","미아사거리","월계","하계","상계"]},
+ {name:"서부선", path:["새절","신촌","여의도","노량진","장승배기","서울대입구"]},
+ {name:"대장홍대선", path:["홍대입구",[37.535,126.840],[37.530,126.780]]},
+ {name:"7호선 청라연장", path:["석남",[37.530,126.660],"청라국제도시"]},
+ {name:"7호선 도봉산~포천", path:["장암",[37.830,127.070],[37.895,127.200]]},
+ {name:"GTX-D(서부권·매우근사)", path:[[37.640,126.660],"부천종합운동장","당산","여의도",[37.500,127.030],[37.480,127.140]]},
+ {name:"GTX-E(개념·매우근사)", path:[[37.600,126.660],"디지털미디어시티","청량리",[37.600,127.140],[37.610,127.210]]},
+ {name:"GTX-F(순환·매우근사)", path:[[37.740,127.050],[37.600,127.210],"수원",[37.390,126.630],[37.650,126.660],[37.740,127.050]]},
+ {name:"5호선 김포검단연장(예타)", stations:[
+   ["방화",[37.5774,126.8127],false],
+   ["강서한강공원(가칭)",[37.5879,126.8113],true,true],
+   ["전호(가칭)",[37.5990,126.7856],true,true],
+   ["향산(가칭)",[37.6210,126.7455],true,true],
+   ["풍무",[37.6120,126.7331],false],
+   ["아라",[37.5830,126.7010],false],
+   ["신검단중앙",[37.6045,126.6790],false],
+   ["감정(가칭)",[37.6230,126.6890],true,true],
+   ["장기",[37.6389,126.6667],false],
+   ["석모(가칭)",[37.6560,126.6430],true,true],
+   ["누산(종점,가칭)",[37.6720,126.6120],true,true]
+ ]}
+];
+PLANNED.forEach((p,i)=>{ p.color=`hsl(${Math.round(i*360/PLANNED.length + 18)%360},72%,60%)`; });
+const planLayer=L.layerGroup(), planLabels=L.layerGroup(); let planBuilt=false;
+function resolvePt(x){ return Array.isArray(x)?x:STA[x]; }
+function buildPlan(){ if(planBuilt)return; planBuilt=true;
+  PLANNED.forEach(p=>{
+    let pts;
+    if(p.stations){
+      pts=p.stations.map(s=>s[1]); p._staLabels=[];
+      p.stations.forEach(s=>{ if(s[2]){
+        L.circleMarker(s[1],{radius:4,color:'#0d1117',weight:1.5,fillColor:p.color,fillOpacity:1,interactive:false}).addTo(planLayer);
+        p._staLabels.push(L.marker(s[1],{icon:L.divIcon({className:'plan-label',html:s[0]+(s[3]?' <span style="opacity:.65">(미확정)</span>':''),iconSize:[0,0],iconAnchor:[-6,6]}),interactive:false}));
+      }});
+    } else { pts=p.path.map(resolvePt).filter(Boolean); }
+    if(pts.length<2)return;
+    L.polyline(pts,{color:p.color,weight:3,opacity:.92,dashArray:'7 6',interactive:false}).addTo(planLayer);
+    const mid=pts[Math.floor(pts.length/2)];
+    p._lbl=L.marker(mid,{icon:L.divIcon({className:'plan-label',html:p.name,iconSize:[0,0],iconAnchor:[-4,4]}),interactive:false});
+  });
+}
+function refreshPlanLabels(){ planLabels.clearLayers();
+  if(!document.getElementById('tglPlan').checked||!document.getElementById('tglPlanLabels').checked)return;
+  PLANNED.forEach(p=>{ if(p._lbl) p._lbl.addTo(planLabels); (p._staLabels||[]).forEach(l=>l.addTo(planLabels)); });
+}
+document.getElementById('tglPlan').addEventListener('change',e=>{ if(e.target.checked){ buildPlan(); planLayer.addTo(map); planLabels.addTo(map); refreshPlanLabels(); } else { map.removeLayer(planLayer); map.removeLayer(planLabels); } });
+document.getElementById('tglPlanLabels').addEventListener('change',refreshPlanLabels);
+buildLegend();
+
+/* ===================== OSM (전국 정밀 · 실시간) ===================== */
+const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter'];
+const refStatus=document.getElementById('refStatus');
+function setRef(msg,cls=''){ refStatus.textContent=msg; refStatus.className='status '+cls; }
+async function overpass(q){ let e;
+  for(const u of OVERPASS){
+    try{
+      const r=await fetch(u,{method:'POST',headers:{'Content-Type':'text/plain'},body:q});
+      if(r.status===429||r.status===504){ e=new Error('서버 혼잡 '+r.status); await new Promise(x=>setTimeout(x,2000)); continue; }
+      if(!r.ok){ e=new Error('HTTP '+r.status); continue; }
+      const txt=await r.text();
+      try{ return JSON.parse(txt); }catch(_){ e=new Error('응답 파싱 실패(서버 혼잡)'); continue; }
+    }catch(err){ e=err; }
+  }
+  throw e||new Error('연결 실패'); }
+function bboxStr(){ const b=map.getBounds(); return `${b.getSouth().toFixed(5)},${b.getWest().toFixed(5)},${b.getNorth().toFixed(5)},${b.getEast().toFixed(5)}`; }
+function hashColor(s){ let h=0; for(let i=0;i<s.length;i++) h=s.charCodeAt(i)+((h<<5)-h); return `hsl(${Math.abs(h)%360},70%,55%)`; }
+
+async function loadOsmRoutes(bb){
+  bb=bb||bboxStr();
+  const q=`[out:json][timeout:180];relation["route"~"subway|train|light_rail|monorail|tram"](${bb});out geom;`;
+  const d=await overpass(q); let n=0;
+  d.elements.forEach(el=>{ if(el.type!=='relation'||!el.members||loadedOsmIds.has('r'+el.id))return;
+    const t=el.tags||{}; const col=t.colour||t.color||hashColor(t.ref||t.name||('r'+el.id)); let any=false;
+    el.members.forEach(m=>{ if(m.type==='way'&&Array.isArray(m.geometry)&&m.geometry.length>1){
+      L.polyline(m.geometry.map(g=>[g.lat,g.lon]),{color:col,weight:2.6,opacity:.8,interactive:false}).addTo(osmLayer); any=true; }});
+    if(any){ loadedOsmIds.add('r'+el.id); n++; }
+  }); return n;
+}
+async function loadOsmCons(){
+  const q=`[out:json][timeout:70];(way["railway"~"construction|proposed"](${bboxStr()}););out geom;`;
+  const d=await overpass(q); let n=0;
+  d.elements.forEach(el=>{ if(el.type==='way'&&Array.isArray(el.geometry)&&el.geometry.length>1&&!loadedOsmIds.has('w'+el.id)){
+    L.polyline(el.geometry.map(g=>[g.lat,g.lon]),{color:'#ffb347',weight:3,opacity:.9,dashArray:'6 7',interactive:false}).addTo(consLayer);
+    loadedOsmIds.add('w'+el.id); n++; }}); return n;
+}
+/* OSM 역 위치·역명 / 역 출입구 */
+const osmStaLayer=L.layerGroup(), osmEntLayer=L.layerGroup();
+const osmStaLabels=L.layerGroup(), osmEntLabels=L.layerGroup();
+/* 라벨은 확대 시에만 표시 (넓은 범위에서 과밀·성능 저하 방지) */
+function refreshOsmLabels(){
+  const z=map.getZoom();
+  if(document.getElementById('tglOsmSta').checked && z>=12) osmStaLabels.addTo(map); else map.removeLayer(osmStaLabels);
+  if(document.getElementById('tglOsmEnt').checked && z>=16) osmEntLabels.addTo(map); else map.removeLayer(osmEntLabels);
+}
+map.on('zoomend',refreshOsmLabels);
+const osmStaIds=new Set(), osmEntIds=new Set();
+async function loadOsmStations(bb){
+  bb=bb||bboxStr();
+  const q=`[out:json][timeout:180];(node["railway"~"^(station|halt)$"](${bb});way["railway"~"^(station|halt)$"](${bb}););out center tags;`;
+  const d=await overpass(q); let n=0;
+  d.elements.forEach(el=>{
+    const lat=el.lat!=null?el.lat:(el.center&&el.center.lat), lon=el.lon!=null?el.lon:(el.center&&el.center.lon);
+    if(lat==null||lon==null||osmStaIds.has(el.type+el.id)) return;
+    const t=el.tags||{}; const nm=t['name:ko']||t.name||t['name:en']||'(무명)';
+    L.circleMarker([lat,lon],{radius:4,color:'#0d1117',weight:1.4,fillColor:'#37e0c0',fillOpacity:1})
+      .bindTooltip(nm+(t.operator?' · '+t.operator:''),{direction:'top'}).addTo(osmStaLayer);
+    L.marker([lat,lon],{icon:L.divIcon({className:'osm-sta-label',html:nm,iconSize:[0,0],iconAnchor:[-6,6]}),interactive:false}).addTo(osmStaLabels);
+    osmStaIds.add(el.type+el.id); n++;
+  });
+  return n;
+}
+async function loadOsmEntrances(bb){
+  bb=bb||bboxStr();
+  const q=`[out:json][timeout:180];(node["railway"="subway_entrance"](${bb});node["entrance"="yes"]["railway"](${bb}););out tags;`;
+  const d=await overpass(q); let n=0;
+  d.elements.forEach(el=>{
+    if(el.lat==null||osmEntIds.has(el.id)) return;
+    const t=el.tags||{}; const ref=t.ref||t['ref:ko']||''; const nm=t['name:ko']||t.name||'';
+    L.circleMarker([el.lat,el.lon],{radius:3.2,color:'#231800',weight:1,fillColor:'#f4b740',fillOpacity:1})
+      .bindTooltip((nm||'출입구')+(ref?' '+ref+'번':''),{direction:'top'}).addTo(osmEntLayer);
+    if(ref) L.marker([el.lat,el.lon],{icon:L.divIcon({className:'osm-ent-label',html:ref,iconSize:[0,0],iconAnchor:[-4,5]}),interactive:false}).addTo(osmEntLabels);
+    osmEntIds.add(el.id); n++;
+  });
+  return n;
+}
+/* ===== OSM 로드 (수도권 전체 일괄, 단일 경로) =====
+   큰 bbox는 Overpass가 자주 거부 → 4x4 격자로 쪼개 순차 요청.
+   타일별 자동 재시도(3s/6s 백오프) → 남은 실패분은 버튼으로 이어받기. */
+const CAPITAL_BBOX={s:36.95,w:126.35,n:38.05,e:127.85};
+let bulkRunning=false, bulkAbort=false, pendingTiles=null;
+function capitalTiles(){
+  const ROWS=4, COLS=4, out=[];
+  const dLat=(CAPITAL_BBOX.n-CAPITAL_BBOX.s)/ROWS, dLon=(CAPITAL_BBOX.e-CAPITAL_BBOX.w)/COLS;
+  for(let i=0;i<ROWS;i++) for(let j=0;j<COLS;j++){
+    const s=CAPITAL_BBOX.s+dLat*i, n=s+dLat, w=CAPITAL_BBOX.w+dLon*j, e=w+dLon;
+    out.push(`${s.toFixed(5)},${w.toFixed(5)},${n.toFixed(5)},${e.toFixed(5)}`);
+  }
+  return out;
+}
+function setBulkBtn(state,failedCount){
+  const btn=document.getElementById('btnLoadAll'); if(!btn) return;
+  if(state==='running'){ btn.textContent='■ 중단 (진행 중…)'; btn.classList.add('on'); }
+  else if(state==='retry'){ btn.textContent=`↻ 실패한 ${failedCount}개 타일만 재시도`; btn.classList.remove('on'); }
+  else { btn.textContent='수도권 전체 OSM 불러오기 (수 분 소요)'; btn.classList.remove('on'); }
+  btn.disabled=false;
+}
+async function withRetry(fn,bb,label,onProgress){
+  for(let attempt=1; attempt<=3; attempt++){
+    if(bulkAbort) throw new Error('중단됨');
+    try{ return await fn(bb); }
+    catch(err){
+      if(attempt===3) throw err;
+      onProgress&&onProgress(`${label} 재시도 ${attempt+1}/3… (${err.message})`);
+      await new Promise(r=>setTimeout(r, attempt*3000));
+    }
+  }
+}
+async function runTiles(tiles){
+  const wR=document.getElementById('tglOsm').checked, wS=document.getElementById('tglOsmSta').checked, wE=document.getElementById('tglOsmEnt').checked;
+  if(!wR&&!wS&&!wE){ setRef('OSM 레이어(노선 / 역 / 출입구) 중 하나를 먼저 켜세요.','err'); return; }
+  bulkRunning=true; bulkAbort=false; setBulkBtn('running');
+  if(wR) osmLayer.addTo(map); if(wS) osmStaLayer.addTo(map); if(wE) osmEntLayer.addTo(map);
+  const tot={r:0,s:0,e:0}; const failed=[]; const total=tiles.length; let done=0;
+  for(const bb of tiles){
+    if(bulkAbort) break;
+    const prog=m=>setRef(`${done+1}/${total} 타일 · ${m}`);
+    try{
+      if(wR){ setRef(`${done+1}/${total} 타일 · 노선… (누적 노선 ${tot.r})`); tot.r+=await withRetry(loadOsmRoutes,bb,'노선',prog); }
+      if(wS){ setRef(`${done+1}/${total} 타일 · 역… (누적 역 ${tot.s})`); tot.s+=await withRetry(loadOsmStations,bb,'역',prog); }
+      if(wE){ setRef(`${done+1}/${total} 타일 · 출입구… (누적 출입구 ${tot.e})`); tot.e+=await withRetry(loadOsmEntrances,bb,'출입구',prog); }
+    }catch(err){ if(err.message!=='중단됨') failed.push(bb); }
+    done++; refreshOsmLabels();
+    await new Promise(r=>setTimeout(r,700)); // Overpass 부하 배려
+  }
+  bulkRunning=false;
+  pendingTiles = failed.length? failed : null;
+  const base=`노선 ${tot.r} / 역 ${tot.s} / 출입구 ${tot.e}`;
+  if(bulkAbort){ setBulkBtn(pendingTiles?'retry':'idle', failed.length); setRef(`중단됨 · ${base}`+(failed.length?` · 남은 타일 ${failed.length}개`:''),''); }
+  else if(failed.length){ setBulkBtn('retry', failed.length); setRef(`일부 실패 · ${base} · 실패 타일 ${failed.length}개 — 버튼을 눌러 실패분만 재시도하세요.`,'err'); }
+  else { setBulkBtn('idle'); setRef(`수도권 완료 · ${base} · 역명 zoom12+, 출입구번호 zoom16+`,'ok'); }
+}
+async function loadCapitalAll(){
+  if(bulkRunning){ bulkAbort=true; setRef('중단 요청됨 · 현재 타일 마무리 중…'); return; }
+  const tiles = pendingTiles || capitalTiles();
+  if(!pendingTiles) map.fitBounds([[CAPITAL_BBOX.s,CAPITAL_BBOX.w],[CAPITAL_BBOX.n,CAPITAL_BBOX.e]]);
+  pendingTiles=null;
+  await runTiles(tiles);
+}
+document.getElementById('btnLoadAll').addEventListener('click',loadCapitalAll);
+document.getElementById('tglOsm').addEventListener('change',e=>{ if(e.target.checked){ osmLayer.addTo(map); if(!bulkRunning) setRef('레이어 켜짐 · “수도권 전체 OSM 불러오기”를 눌러 데이터를 받아오세요.'); } else { map.removeLayer(osmLayer); } refreshOsmLabels(); });
+document.getElementById('tglOsmSta').addEventListener('change',e=>{ if(e.target.checked){ osmStaLayer.addTo(map); if(!bulkRunning) setRef('레이어 켜짐 · “수도권 전체 OSM 불러오기”를 눌러 데이터를 받아오세요.'); } else { map.removeLayer(osmStaLayer); map.removeLayer(osmStaLabels); } refreshOsmLabels(); });
+document.getElementById('tglOsmEnt').addEventListener('change',e=>{ if(e.target.checked){ osmEntLayer.addTo(map); if(!bulkRunning) setRef('레이어 켜짐 · “수도권 전체 OSM 불러오기”를 눌러 데이터를 받아오세요.'); } else { map.removeLayer(osmEntLayer); map.removeLayer(osmEntLabels); } refreshOsmLabels(); });
+
+/* ===================== 행정구역 경계 · 지명 · 데이터 ===================== */
+const GEO_BASE='https://raw.githubusercontent.com/southkorea/southkorea-maps/master/kostat/2013/json/';
+const ADMIN={
+  sido:{file:'skorea_provinces_geo_simple.json', color:'#7fd3ff', weight:1.6},
+  sigungu:{file:'skorea_municipalities_geo_simple.json', color:'#ffd27f', weight:1.1},
+  emd:{file:'skorea_submunicipalities_geo_simple.json', color:'#c9a0ff', weight:.7}
+};
+const adminStatus=document.getElementById('adminStatus');
+function setAdmin(m,c=''){ adminStatus.textContent=m; adminStatus.className='status '+c; }
+function featName(f){ const p=f.properties||{}; return p.name||p.NAME||p.name_kor||p.SIG_KOR_NM||p.adm_nm||''; }
+function levLabel(l){ return l==='emd'?'읍면동':l==='sigungu'?'시군구':'시도'; }
+
+async function ensureAdmin(level){ const cfg=ADMIN[level]; if(cfg.data) return cfg;
+  setAdmin(levLabel(level)+' 경계 데이터 불러오는 중… (용량 클 수 있음)');
+  const res=await fetch(GEO_BASE+cfg.file); if(!res.ok) throw new Error('HTTP '+res.status);
+  cfg.data=await res.json();
+  cfg.layer=L.geoJSON(cfg.data,{interactive:false,style:{color:cfg.color,weight:cfg.weight,opacity:.85,fill:false}});
+  return cfg;
+}
+function toggleAdmin(level,on){ const cfg=ADMIN[level];
+  if(on){ ensureAdmin(level).then(c=>{ c.layer.addTo(map); setAdmin(levLabel(level)+' 경계 표시','ok'); if(level==='sigungu'&&document.getElementById('tglPop').checked) applyPop(); })
+    .catch(err=>{ setAdmin('불러오기 실패: '+err.message+' · 미리보기가 외부요청을 막았을 수 있어요(파일 직접 열기 권장).','err'); const cb=document.getElementById('tgl'+({sido:'Sido',sigungu:'Sigungu',emd:'Emd'}[level])); if(cb) cb.checked=false; }); }
+  else if(cfg.layer){ map.removeLayer(cfg.layer); }
+}
+document.getElementById('tglSido').addEventListener('change',e=>toggleAdmin('sido',e.target.checked));
+document.getElementById('tglSigungu').addEventListener('change',e=>toggleAdmin('sigungu',e.target.checked));
+document.getElementById('tglEmd').addEventListener('change',e=>toggleAdmin('emd',e.target.checked));
+
+/* feature 중심(대략) */
+function featCenter(f){ let mnx=200,mny=100,mxx=-200,mxy=-100; (function walk(a){ if(typeof a[0]==='number'){ if(a[0]<mnx)mnx=a[0]; if(a[0]>mxx)mxx=a[0]; if(a[1]<mny)mny=a[1]; if(a[1]>mxy)mxy=a[1]; } else a.forEach(walk); })(f.geometry.coordinates); return [(mny+mxy)/2,(mnx+mxx)/2]; }
+
+/* 지명 라벨(시/구/동) 항시 · 경계 토글과 무관 */
+const nameLayer=L.layerGroup().addTo(map); let emdLoading=false;
+async function refreshNames(){
+  if(!document.getElementById('tglNames').checked){ nameLayer.clearLayers(); return; }
+  const z=map.getZoom(); const level = z<8?'sido' : z<11?'sigungu' : 'emd';
+  if(level==='emd' && !ADMIN.emd.data){
+    if(ADMIN.sigungu.data) drawNames('sigungu'); else { try{ await ensureAdmin('sigungu'); }catch(e){} drawNames('sigungu'); }
+    if(!emdLoading){ emdLoading=true; setAdmin('동 지명 데이터 로드 중…'); ensureAdmin('emd').then(()=>{ emdLoading=false; setAdmin('동 지명 준비됨','ok'); refreshNames(); }).catch(()=>{ emdLoading=false; }); }
+    return;
+  }
+  try{ if(!ADMIN[level].data) await ensureAdmin(level); drawNames(level); }catch(e){}
+}
+function drawNames(level){ const cfg=ADMIN[level]; if(!cfg||!cfg.data) return; nameLayer.clearLayers();
+  const b=map.getBounds(); let n=0;
+  for(const f of cfg.data.features){ if(n>250) break; const c=featCenter(f); if(!b.contains(c)) continue; const nm=featName(f); if(!nm) continue;
+    L.marker(c,{icon:L.divIcon({className:'place-label lv-'+level,html:nm,iconSize:[0,0]}),interactive:false}).addTo(nameLayer); n++; }
+}
+document.getElementById('tglNames').addEventListener('change',refreshNames);
+map.on('zoomend moveend',refreshNames);
+
+/* choropleth */
+function ramp(t){ const s=[[255,247,222],[254,196,79],[240,105,40],[178,10,40]]; t=Math.max(0,Math.min(1,t)); const seg=t*(s.length-1),i=Math.floor(seg),f=seg-i,a=s[i],bb=s[Math.min(i+1,s.length-1)]; return `rgb(${Math.round(a[0]+(bb[0]-a[0])*f)},${Math.round(a[1]+(bb[1]-a[1])*f)},${Math.round(a[2]+(bb[2]-a[2])*f)})`; }
+function drawChoroLegend(mn,mx){ let lg=document.getElementById('choroLegend'); if(lg) lg.remove(); lg=document.createElement('div'); lg.id='choroLegend';
+  lg.style.cssText='position:absolute;bottom:70px;right:12px;z-index:1000;background:var(--panel);backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-family:var(--mono);font-size:10px;color:var(--muted)';
+  lg.innerHTML=`<div style="margin-bottom:4px;color:var(--text)">인구 (낮음→높음)</div><div style="height:10px;width:130px;border-radius:3px;background:linear-gradient(90deg,${ramp(0)},${ramp(.5)},${ramp(1)})"></div><div style="display:flex;justify-content:space-between;margin-top:3px"><span>${Math.round(mn/10000)}만</span><span>${Math.round(mx/10000)}만</span></div>`;
+  document.getElementById('map').appendChild(lg);
+}
+
+/* 내장: 수도권 시군구 인구 (2024 근사, 명) · 광역시간 중복명(중구 등) 회피 위해 수도권 한정 */
+const POP_SGG={
+"종로구":140000,"용산구":210000,"성동구":280000,"광진구":340000,"동대문구":340000,"중랑구":380000,"성북구":430000,"강북구":290000,"도봉구":310000,"노원구":500000,"은평구":460000,"서대문구":300000,"마포구":370000,"양천구":440000,"강서구":570000,"구로구":400000,"금천구":230000,"영등포구":380000,"동작구":380000,"관악구":490000,"서초구":410000,"강남구":530000,"송파구":660000,"강동구":460000,
+"서구":620000,"동구":60000,"남구":400000,"미추홀구":400000,"연수구":390000,"남동구":510000,"부평구":480000,"계양구":280000,"강화군":70000,"옹진군":20000,
+"수원시":1190000,"고양시":1080000,"용인시":1080000,"성남시":920000,"화성시":950000,"부천시":780000,"남양주시":740000,"안산시":630000,"평택시":590000,"안양시":550000,"시흥시":520000,"파주시":500000,"김포시":490000,"의정부시":460000,"광주시":440000,"하남시":340000,"광명시":280000,"군포시":260000,"양주시":270000,"오산시":230000,"이천시":220000,"안성시":190000,"구리시":190000,"의왕시":160000,"포천시":140000,"여주시":110000,"양평군":120000,"동두천시":90000,"과천시":80000,"가평군":60000,"연천군":40000
+};
+const CAPITAL_BOX=L.latLngBounds([37.0,126.3],[38.35,127.95]);
+function applyPop(){ const cfg=ADMIN.sigungu; if(!cfg||!cfg.layer) return 0;
+  const vals=Object.values(POP_SGG), mn=Math.min(...vals), mx=Math.max(...vals); let hit=0;
+  (cfg._labels||[]).forEach(l=>map.removeLayer(l)); cfg._labels=[];
+  cfg.layer.eachLayer(fl=>{ const ctr=fl.getBounds().getCenter();
+    if(!CAPITAL_BOX.contains(ctr)){ fl.setStyle({fill:false,weight:cfg.weight,color:cfg.color,opacity:.85}); return; }
+    const nm=featName(fl.feature); const v=POP_SGG[nm];
+    if(v==null){ fl.setStyle({fill:false,weight:cfg.weight,color:cfg.color,opacity:.85}); return; }
+    hit++; fl.setStyle({fill:true,fillColor:ramp((v-mn)/((mx-mn)||1)),fillOpacity:.55,weight:.7,color:'#0d1117',opacity:.8});
+    cfg._labels.push(L.marker(ctr,{icon:L.divIcon({className:'plan-label',html:Math.round(v/10000)+'만',iconSize:[0,0]}),interactive:false}).addTo(map));
+  });
+  drawChoroLegend(mn,mx); return hit;
+}
+function clearChoro(level){ const cfg=ADMIN[level]; if(!cfg||!cfg.layer)return; cfg.layer.eachLayer(fl=>fl.setStyle({fill:false,weight:cfg.weight,color:cfg.color,opacity:.85})); (cfg._labels||[]).forEach(l=>map.removeLayer(l)); cfg._labels=[]; const lg=document.getElementById('choroLegend'); if(lg) lg.remove(); }
+document.getElementById('tglPop').addEventListener('change',async e=>{
+  if(e.target.checked){ if(!document.getElementById('tglSigungu').checked){ document.getElementById('tglSigungu').checked=true; try{ const c=await ensureAdmin('sigungu'); c.layer.addTo(map); }catch(err){ setAdmin('시군구 경계 로드 실패: '+err.message,'err'); e.target.checked=false; return; } }
+    const n=applyPop(); setAdmin('인구 색칠(수도권): '+n+'개 시군구 매칭','ok'); }
+  else clearChoro('sigungu');
+});
+
+/* 주요 도로망 (OSM, 무료) */
+const roadLayer=L.layerGroup(); const roadIds=new Set();
+const dataStatusEl=document.getElementById('dataStatus');
+function setData(m,c=''){ dataStatusEl.textContent=m; dataStatusEl.className='status '+c; }
+async function loadRoads(){ if(map.getZoom()<10){ setData('도시 단위로 확대한 뒤 도로를 불러오세요.','err'); return; }
+  setData('OSM에서 주요 도로 불러오는 중…');
+  const q=`[out:json][timeout:60];(way["highway"~"^(motorway|trunk|primary)$"](${bboxStr()}););out geom;`;
+  try{ const d=await overpass(q); let n=0; d.elements.forEach(el=>{ if(el.type==='way'&&Array.isArray(el.geometry)&&el.geometry.length>1&&!roadIds.has(el.id)){
+      const hw=(el.tags||{}).highway; const col=hw==='motorway'?'#ff5a5f':hw==='trunk'?'#ff9f43':'#ffd166';
+      L.polyline(el.geometry.map(g=>[g.lat,g.lon]),{color:col,weight:hw==='primary'?2:2.6,opacity:.75,interactive:false}).addTo(roadLayer); roadIds.add(el.id); n++; } });
+    setData('도로 '+n+'개 구간 추가 · 빨강=고속, 주황=국도, 노랑=주간선.','ok'); }
+  catch(err){ setData('도로 불러오기 실패: '+err.message+' · 파일 직접 열기 권장.','err'); }
+}
+document.getElementById('tglRoads').addEventListener('change',e=>{ if(e.target.checked){ roadLayer.addTo(map); loadRoads(); } else map.removeLayer(roadLayer); });
+document.getElementById('btnLoadRoads').addEventListener('click',()=>{ if(!document.getElementById('tglRoads').checked){ document.getElementById('tglRoads').checked=true; roadLayer.addTo(map); } loadRoads(); });
+
+/* 서울 실시간 인구·혼잡도 (서울 열린데이터 · 유동인구) · 키/프록시 필요 */
+const RTP_SPOTS=[
+ ["강남 MICE 관광특구",37.5112,127.0590],["동대문 관광특구",37.5709,127.0094],["명동 관광특구",37.5637,126.9850],
+ ["이태원 관광특구",37.5345,126.9945],["잠실 관광특구",37.5133,127.1000],["종로·청계 관광특구",37.5700,126.9905],
+ ["홍대 관광특구",37.5560,126.9236],
+ ["경복궁",37.5796,126.9770],["광화문·덕수궁",37.5700,126.9769],["보신각",37.5698,126.9832],
+ ["창덕궁·종묘",37.5794,126.9915],["서울 암사동 유적",37.5519,127.1290],
+ ["가로수길",37.5203,127.0230],["압구정로데오거리",37.5273,127.0405],["강남역",37.4979,127.0276],
+ ["교대역",37.4934,127.0141],["고속터미널역",37.5049,127.0049],["건대입구역",37.5404,127.0703],
+ ["구로디지털단지역",37.4853,126.9014],["서울역",37.5546,126.9707],["신촌·이대역",37.5559,126.9368],
+ ["여의도역",37.5215,126.9243],["연신내역",37.6190,126.9210],["왕십리역",37.5615,127.0377],
+ ["용산역",37.5299,126.9648],["사당역",37.4765,126.9817],["잠실새내역",37.5117,127.0862],
+ ["잠실역",37.5133,127.1001],["성수카페거리",37.5445,127.0559],["노량진",37.5142,126.9425],
+ ["김포공항",37.5624,126.8010],["낙성대역",37.4769,126.9637],["신림역",37.4842,126.9297],
+ ["서울대입구역",37.4813,126.9527],["미아사거리역",37.6133,127.0301],["수유역",37.6381,127.0257],
+ ["창동역",37.6532,127.0477],["신도림역",37.5088,126.8913],["대림역",37.4929,126.8958],
+ ["오목교역·목동운동장",37.5245,126.8752],["발산역",37.5586,126.8377],
+ ["여의도한강공원",37.5285,126.9330],["뚝섬한강공원",37.5305,127.0668],["반포한강공원",37.5100,126.9959],
+ ["잠실한강공원",37.5180,127.0820],["망원한강공원",37.5545,126.8977],["서울숲공원",37.5445,127.0374],
+ ["올림픽공원",37.5202,127.1216],["북서울꿈의숲",37.6207,127.0430],["보라매공원",37.4920,126.9200],
+ ["남산공원",37.5512,126.9882],["어린이대공원",37.5480,127.0747],["월드컵공원",37.5710,126.8780],
+ ["국립중앙박물관·용산가족공원",37.5240,126.9800],["서울식물원·마곡나루역",37.5695,126.8350]
+];
+const CONGEST={"여유":"#37e0c0","보통":"#f4b740","약간 붐빔":"#ff9f43","붐빔":"#ff5a5f"};
+const rtpLayer=L.layerGroup(); const rtpStatusEl=document.getElementById('rtpStatus');
+function setRtp(m,c=''){ rtpStatusEl.textContent=m; rtpStatusEl.className='status '+c; }
+async function loadRtp(){
+  const key=(document.getElementById('rtpKey').value||'sample').trim();
+  const proxy=(document.getElementById('rtpProxy').value||'').trim();
+  rtpLayer.clearLayers();
+  const mk={};
+  RTP_SPOTS.forEach(([nm,lat,lng])=>{ mk[nm]=L.circleMarker([lat,lng],{radius:5,color:'#0d1117',weight:1,fillColor:'#8b96a6',fillOpacity:.55}).bindTooltip(nm,{direction:'top'}).addTo(rtpLayer); });
+  setRtp('핫스팟 '+RTP_SPOTS.length+'곳 좌표 표시 · 실시간 인구 조회 중…');
+  if(location.protocol==='https:' && !proxy){
+    setRtp(`핫스팟 ${RTP_SPOTS.length}곳 좌표만 표시 · https 사이트에선 서울시 API(http 전용)가 브라우저에서 차단됩니다. https 프록시를 입력하면 실시간 값이 표시됩니다.`,'');
+    return;
+  }
+  let ok=0;
+  await Promise.all(RTP_SPOTS.map(async ([nm,lat,lng])=>{
+    const url=proxy+`http://openapi.seoul.go.kr:8088/${key}/json/citydata_ppltn/1/1/`+encodeURIComponent(nm);
+    try{ const r=await fetch(url); const j=await r.json(); const d=(j['SeoulRtd.citydata_ppltn']||j['citydata_ppltn']||[])[0]; if(!d) return;
+      const lvl=d.AREA_CONGEST_LVL||'-', mn=+d.AREA_PPLTN_MIN||0, mx=+d.AREA_PPLTN_MAX||0, mid=(mn+mx)/2;
+      const col=CONGEST[lvl]||'#8b96a6', rad=Math.max(7,Math.min(26,Math.sqrt(mid)/12));
+      mk[nm].setStyle({radius:rad,fillColor:col,fillOpacity:.78,weight:1.5}); mk[nm].setTooltipContent(`${nm} · ${lvl} · ${mn.toLocaleString()}~${mx.toLocaleString()}명`); ok++;
+    }catch(_){ }
+  }));
+  if(ok) setRtp(`실시간 인구 ${ok}/${RTP_SPOTS.length}곳 반영(혼잡도 색). 5분 주기 갱신.`,'ok');
+  else setRtp(`핫스팟 ${RTP_SPOTS.length}곳 좌표만 표시 · 실시간 값은 CORS/HTTP·키 문제로 미표시(무료키+로컬/프록시 필요).`,'');
+}
+document.getElementById('tglRtp').addEventListener('change',e=>{ if(e.target.checked){ rtpLayer.addTo(map); loadRtp(); } else map.removeLayer(rtpLayer); });
+document.getElementById('btnRtp').addEventListener('click',()=>{ if(!document.getElementById('tglRtp').checked){ document.getElementById('tglRtp').checked=true; rtpLayer.addTo(map); } loadRtp(); });
+
+/* ===== 토지거래허가구역 (국토교통부공고 제2026-1079호, 2026-08-12) =====
+   원본 조서: 서울·인천·경기 169,245필지(지번 단위) → 집계
+   주의: 조서는 지번 단위라 좌표가 없음. 경계 GeoJSON은 '행정동' 기준이라
+   법정동(지축동·막계동·신곡리 등)과 직접 매칭되지 않으므로,
+   ① 시군구 경계 색칠(면적 비례) ② 주요 법정동 좌표 마커 두 방식으로 표시. */
+const LTCA_SGG={"안양시 만안구":[3459,2320],"하남시":[24155,6903],"노원구":[1336,1590],"고양시 덕양구":[40421,10185],"과천시":[5486,2254],"강북구":[1073,1190],"은평구":[2745,1224],"도봉구":[1585,941],"의정부시":[12439,4978],"안양시 동안구":[1188,695],"김포시 고촌읍":[11559,1724],"성북구":[365,546],"관악구":[164,769],"광명시":[2648,668],"강서구":[6879,1452],"성남시 수정구":[5120,1505],"종로구":[1675,840],"구리시":[4396,1228],"강동구":[4573,738],"계양구":[17071,2517],"성남시 중원구":[2992,811],"고양시 일산동구":[5279,719],"성남시 분당구":[444,481],"부천시 오정구":[3775,586],"중랑구":[1509,459],"금천구":[280,164],"서초구":[1263,231],"부천시 원미구":[650,337],"광진구":[177,188],"강남구":[682,310],"부천시 소사구":[1046,249],"구로구":[1445,353],"서대문구":[471,167],"송파구":[640,93],"양천구":[200,96],"마포구":[47,9],"김포시":[8,0]};
+const LTCA_DONG={"석수동|안양시 만안구":[2034,1057],"상산곡동|하남시":[2824,952],"상계동|노원구":[819,890],"지축동|고양시 덕양구":[2051,882],"배알미동|하남시":[1065,881],"막계동|과천시":[1886,873],"효자동|고양시 덕양구":[777,865],"원당동|고양시 덕양구":[3726,819],"우이동|강북구":[750,809],"진관동|은평구":[1831,804],"대자동|고양시 덕양구":[3343,803],"안양동|안양시 만안구":[429,794],"도봉동|도봉구":[1164,786],"장암동|의정부시":[1790,772],"호원동|의정부시":[1062,770],"하산곡동|하남시":[1758,759],"자일동|의정부시":[2318,680],"북한동|고양시 덕양구":[695,672],"가능동|의정부시":[642,649],"현천동|고양시 덕양구":[2429,582],"비산동|안양시 동안구":[763,530],"신곡리|김포시 고촌읍":[3513,500],"성사동|고양시 덕양구":[2893,495],"미사동|하남시":[1910,483],"공릉동|노원구":[356,482],"태리|김포시 고촌읍":[2847,473],"박달동|안양시 만안구":[996,469],"정릉동|성북구":[304,469],"산곡동|의정부시":[1126,456],"선유동|고양시 덕양구":[1537,452],"신림동|관악구":[59,448],"용두동|고양시 덕양구":[2420,448],"소하동|광명시":[1805,444],"풍곡리|김포시 고촌읍":[2608,440],"고산동|의정부시":[2039,437],"중앙동|과천시":[68,434],"낙양동|의정부시":[1334,434],"신평동|고양시 덕양구":[546,423],"오금동|고양시 덕양구":[1240,383],"창우동|하남시":[1526,381],"개화동|강서구":[3147,373],"수유동|강북구":[300,373],"오곡동|강서구":[1518,372],"고등동|성남시 수정구":[1079,350],"평창동|종로구":[338,345],"인창동|구리시":[554,343],"감이동|하남시":[911,323],"관산동|고양시 덕양구":[1564,322],"신원동|고양시 덕양구":[1460,321],"문원동|과천시":[1546,318],"강매동|고양시 덕양구":[2076,311],"상사창동|하남시":[561,304],"선동|하남시":[396,303],"항동|하남시":[545,298],"토평동|구리시":[238,292],"행주외동|고양시 덕양구":[1804,289],"구기동|종로구":[266,289],"심곡동|성남시 수정구":[832,289],"암사동|강동구":[1178,287],"귤현동|계양구":[1869,286],"금오동|의정부시":[673,284],"사노동|구리시":[2071,284],"과해동|강서구":[639,279],"상야동|계양구":[2167,273],"전호리|김포시 고촌읍":[2213,272],"다남동|계양구":[1605,266],"둑실동|계양구":[1637,266],"상대원동|성남시 중원구":[486,265],"학암동|하남시":[313,261],"식사동|고양시 일산동구":[1484,250],"덕은동|고양시 덕양구":[1265,248],"불광동|은평구":[453,247],"갈현동|성남시 중원구":[1538,246],"운중동|성남시 분당구":[260,245],"민락동|의정부시":[454,245],"화전동|고양시 덕양구":[1078,243],"원흥동|고양시 덕양구":[1426,242],"동산동|고양시 덕양구":[834,240],"갈현동|과천시":[1330,238],"과천동|과천시":[466,235],"석운동|성남시 분당구":[175,235],"초이동|하남시":[2103,230],"광암동|하남시":[1433,228],"남현동|관악구":[84,227],"감북동|하남시":[1993,222],"일직동|광명시":[787,220],"도내동|고양시 덕양구":[1339,219],"목상동|계양구":[1112,218],"춘궁동|하남시":[1333,206],"향동동|고양시 덕양구":[514,206],"고강동|부천시 오정구":[1808,199],"녹양동|의정부시":[932,191],"중계동|노원구":[104,190],"행주내동|고양시 덕양구":[1622,187],"갈매동|구리시":[1272,186],"망우동|중랑구":[588,183],"사리현동|고양시 일산동구":[954,182],"초일동|하남시":[1063,181],"면목동|중랑구":[107,172],"당정동|하남시":[285,168],"도촌동|성남시 중원구":[407,166],"관양동|안양시 동안구":[425,165],"시흥동|금천구":[280,164],"고덕동|강동구":[1419,163],"내곡동|서초구":[626,161],"관문동|과천시":[183,156],"춘의동|부천시 원미구":[331,151],"방학동|도봉구":[386,151],"중곡동|광진구":[140,149],"복정동|성남시 수정구":[307,149],"둔전동|성남시 수정구":[176,148],"방축동|계양구":[689,148],"천현동|하남시":[993,146],"갈현동|계양구":[1333,145],"대장동|부천시 오정구":[789,143],"산황동|고양시 일산동구":[1291,142],"이화동|계양구":[1063,141],"벽제동|고양시 덕양구":[723,140],"하사창동|하남시":[335,139],"작동|부천시 오정구":[495,134],"동양동|계양구":[886,127],"선주지동|계양구":[1013,124],"감일동|하남시":[1267,116],"마곡동|강서구":[378,111],"오야동|성남시 수정구":[401,108],"개포동|강남구":[78,108],"옥길동|부천시 소사구":[634,107],"공항동|강서구":[167,107],"부암동|종로구":[904,106],"궁동|구로구":[385,105],"신내동|중랑구":[814,104],"방화동|강서구":[525,104],"백석동|고양시 일산동구":[1189,102],"아천동|구리시":[57,102],"화정동|고양시 덕양구":[755,102],"둔촌동|강동구":[736,99],"오쇠동|강서구":[449,96],"오류동|계양구":[764,96],"봉천동|관악구":[21,94],"덕풍동|하남시":[463,87],"홍제동|서대문구":[73,87],"대장동|고양시 덕양구":[796,85],"태평동|성남시 수정구":[457,85],"시흥동|성남시 수정구":[739,83],"역곡동|부천시 원미구":[82,82],"홍은동|서대문구":[398,80],"성북동|성북구":[61,77],"양지동|성남시 수정구":[227,76],"천왕동|구로구":[275,75],"강일동|강동구":[739,75],"풍산동|하남시":[539,74],"하야동|계양구":[359,70],"항동|구로구":[459,68],"여월동|부천시 오정구":[224,67],"신촌동|성남시 수정구":[175,64],"하대원동|성남시 중원구":[290,62],"의정부동|의정부시":[68,60],"자곡동|강남구":[126,60],"망월동|하남시":[127,60],"녹번동|은평구":[81,60],"토당동|고양시 덕양구":[492,58],"장기동|계양구":[719,57],"평동|계양구":[531,57],"사송동|성남시 수정구":[361,56],"삼청동|종로구":[2,54],"방이동|송파구":[425,54],"방배동|서초구":[361,54],"신정동|양천구":[102,51],"교산동|하남시":[139,51],"노오지동|계양구":[328,51],"삼송동|고양시 덕양구":[338,50],"신장동|하남시":[273,50],"일원동|강남구":[75,50],"오류동|구로구":[183,48],"원미동|부천시 원미구":[118,47],"소사본동|부천시 소사구":[164,46],"병방동|계양구":[248,46],"은행동|성남시 중원구":[172,46],"신월동|양천구":[98,45],"세곡동|강남구":[173,45],"고양동|고양시 덕양구":[181,45],"범박동|부천시 소사구":[109,45],"박촌동|계양구":[362,44],"서운동|계양구":[191,44],"개봉동|구로구":[119,43],"송내동|부천시 소사구":[84,42],"길동|강동구":[126,42],"용종동|계양구":[146,40],"향산리|김포시 고촌읍":[378,39],"갈현동|은평구":[69,39],"상일동|강동구":[285,39],"창곡동|성남시 수정구":[37,38],"도당동|부천시 원미구":[71,37],"수진동|성남시 수정구":[232,37],"수서동|강남구":[85,36],"풍동|고양시 일산동구":[309,34],"마천동|송파구":[159,33],"명일동|강동구":[90,33],"수색동|은평구":[253,33],"구의동|광진구":[18,32],"하계동|노원구":[57,28],"신사동|은평구":[33,27],"내곡동|고양시 덕양구":[226,26],"청운동|종로구":[10,25],"오정동|부천시 오정구":[247,25],"소사동|부천시 원미구":[48,20],"행신동|고양시 덕양구":[96,19],"여수동|성남시 중원구":[49,18],"임학동|계양구":[49,18],"원종동|부천시 오정구":[160,15],"온수동|구로구":[24,14],"홍지동|종로구":[144,12],"율현동|강남구":[145,11],"수택동|구리시":[111,11],"구산동|은평구":[20,10],"교문동|구리시":[93,10],"신원동|서초구":[169,9],"상암동|마포구":[47,9],"장항동|고양시 일산동구":[52,9],"단대동|성남시 수정구":[62,9],"금광동|성남시 중원구":[45,8],"미아동|강북구":[23,8],"주교동|고양시 덕양구":[175,8],"계수동|부천시 소사구":[41,7],"광장동|광진구":[19,7],"신흥동|성남시 수정구":[14,7],"산성동|성남시 수정구":[21,6],"가양동|강서구":[4,6],"오금동|송파구":[56,6],"옥인동|종로구":[4,6],"역촌동|은평구":[5,4],"외발산동|강서구":[52,4],"쌍문동|도봉구":[35,4],"우면동|서초구":[9,4],"철산동|광명시":[47,4],"삼정동|부천시 오정구":[52,3],"괴안동|부천시 소사구":[14,2],"누상동|종로구":[1,2],"염곡동|서초구":[53,2],"야탑동|성남시 분당구":[9,1],"무악동|종로구":[2,1],"원지동|서초구":[45,1],"성남동|성남시 중원구":[5,0],"신영동|종로구":[4,0],"광명동|광명시":[5,0],"옥길동|광명시":[3,0],"하안동|광명시":[1,0],"풍무동|김포시":[5,0],"부림동|과천시":[5,0],"원문동|과천시":[1,0],"사우동|김포시":[3,0],"주암동|과천시":[1,0],"용현동|의정부시":[1,0]};
+/* 주요 법정동/리 중심좌표 (근사) - 면적 상위 지역 위주 */
+const LTCA_PT={
+"신곡리|김포시 고촌읍":[37.6010,126.7720],"태리|김포시 고촌읍":[37.6180,126.7560],
+"풍곡리|김포시 고촌읍":[37.6260,126.7420],"전호리|김포시 고촌읍":[37.6100,126.7900],
+"향산리|김포시 고촌읍":[37.5960,126.7830],
+"석수동|안양시 만안구":[37.4200,126.9020],"안양동|안양시 만안구":[37.3930,126.9270],
+"박달동|안양시 만안구":[37.4020,126.8890],"비산동|안양시 동안구":[37.4020,126.9430],
+"상산곡동|하남시":[37.5050,127.1900],"하산곡동|하남시":[37.5150,127.1980],
+"배알미동|하남시":[37.5330,127.2180],"미사동|하남시":[37.5620,127.1930],
+"창우동|하남시":[37.5430,127.2050],"감이동|하남시":[37.5210,127.1550],
+"상사창동|하남시":[37.5480,127.1830],"선동|하남시":[37.5560,127.1700],"항동|하남시":[37.5290,127.1620],
+"지축동|고양시 덕양구":[37.6480,126.9130],"효자동|고양시 덕양구":[37.6600,126.9600],
+"원당동|고양시 덕양구":[37.6530,126.8430],"대자동|고양시 덕양구":[37.6800,126.8600],
+"북한동|고양시 덕양구":[37.6600,126.9750],"현천동|고양시 덕양구":[37.6060,126.8560],
+"성사동|고양시 덕양구":[37.6480,126.8380],"선유동|고양시 덕양구":[37.6350,126.8700],
+"강매동|고양시 덕양구":[37.6120,126.8430],"행주외동|고양시 덕양구":[37.5980,126.8210],
+"막계동|과천시":[37.4290,127.0180],
+"장암동|의정부시":[37.7010,127.0530],"호원동|의정부시":[37.7180,127.0470],
+"자일동|의정부시":[37.7360,127.1000],"가능동|의정부시":[37.7460,127.0420],
+"산곡동|의정부시":[37.7580,127.0800],"고산동|의정부시":[37.7250,127.0900],
+"낙양동|의정부시":[37.7420,127.0700],
+"상계동|노원구":[37.6600,127.0600],"공릉동|노원구":[37.6250,127.0730],
+"우이동|강북구":[37.6600,127.0100],"수유동|강북구":[37.6380,127.0250],
+"진관동|은평구":[37.6370,126.9310],"도봉동|도봉구":[37.6800,127.0450],
+"정릉동|성북구":[37.6030,127.0130],"구기동|종로구":[37.6030,126.9560],
+"개화동|강서구":[37.5790,126.7980],"오곡동|강서구":[37.5680,126.7780],
+"소하동|광명시":[37.4400,126.8830],"토평동|구리시":[37.5900,127.1300],
+"서운동|계양구":[37.5350,126.7500],"귤현동|계양구":[37.5660,126.7430],
+"석운동|성남시 분당구":[37.3800,127.0450]
+};
+const ltcaLayer=L.layerGroup(); const ltcaMarks=L.layerGroup();
+const ltcaStatusEl=document.getElementById('ltcaStatus');
+function setLtca(m,c=''){ ltcaStatusEl.textContent=m; ltcaStatusEl.className='status '+c; }
+function ltcaSggKey(featureName){ // 경계 feature명(예: '덕양구','하남시')으로 조서 시군구 찾기
+  const hits=Object.keys(LTCA_SGG).filter(k=>{ const last=k.split(' ').pop(); return last===featureName||k===featureName; });
+  return hits.length?hits:null;
+}
+async function drawLtca(){
+  setLtca('시·군·구 경계 불러오는 중…');
+  let cfg; try{ cfg=await ensureAdmin('sigungu'); }
+  catch(err){ setLtca('경계 로드 실패: '+err.message+' · 파일을 내려받아 브라우저에서 열면 동작합니다.','err'); return 0; }
+  ltcaLayer.clearLayers(); ltcaMarks.clearLayers();
+  const vals=Object.values(LTCA_SGG).map(v=>v[1]); const mx=Math.max(...vals);
+  let hit=0, ha=0, parcels=0;
+  cfg.data.features.forEach(f=>{
+    const nm=featName(f); const keys=ltcaSggKey(nm); if(!keys) return;
+    const c=featCenter(f); if(c[0]<36.8||c[0]>38.4||c[1]<126.0||c[1]>127.9) return;
+    const n=keys.reduce((s,k)=>s+LTCA_SGG[k][0],0), h=keys.reduce((s,k)=>s+LTCA_SGG[k][1],0);
+    hit++; ha+=h; parcels+=n;
+    const t=Math.min(1,h/mx);
+    L.geoJSON(f,{interactive:false,style:{color:'#ff3d8b',weight:1.5,opacity:.95,fillColor:'#ff3d8b',fillOpacity:.12+t*0.38}}).addTo(ltcaLayer);
+    ltcaMarks.addLayer(L.marker(c,{icon:L.divIcon({className:'plan-label',html:nm+' <span style="opacity:.75">'+h.toLocaleString()+'ha</span>',iconSize:[0,0]}),interactive:false}));
+  });
+  // 법정동/리 마커 (좌표 보유분)
+  Object.entries(LTCA_PT).forEach(([k,c])=>{ const rec=LTCA_DONG[k]; if(!rec) return; const nm=k.split('|')[0];
+    const r=Math.max(5,Math.min(18,Math.sqrt(rec[1])*1.1));
+    L.circleMarker(c,{radius:r,color:'#fff',weight:1.2,fillColor:'#ff3d8b',fillOpacity:.6})
+      .bindTooltip(`${nm} · ${rec[0].toLocaleString()}필지 · ${rec[1].toLocaleString()}ha`,{direction:'top'}).addTo(ltcaLayer); });
+  setLtca(`허가구역 ${hit}개 시군구 · ${parcels.toLocaleString()}필지 · ${ha.toLocaleString()}ha (원본 169,245필지). 원은 주요 법정동.`,'ok');
+  return hit;
+}
+function refreshLtcaMarks(){ if(!document.getElementById('tglLtca').checked){ map.removeLayer(ltcaMarks); return; }
+  if(map.getZoom()>=10) ltcaMarks.addTo(map); else map.removeLayer(ltcaMarks); }
+document.getElementById('tglLtca').addEventListener('change',async e=>{
+  if(e.target.checked){ ltcaLayer.addTo(map); if(!ltcaLayer.getLayers().length){ const n=await drawLtca(); if(!n){ e.target.checked=false; map.removeLayer(ltcaLayer); return; } } refreshLtcaMarks(); }
+  else { map.removeLayer(ltcaLayer); map.removeLayer(ltcaMarks); } });
+map.on('zoomend',refreshLtcaMarks);
+
+/* 시작 시 지명 로드 시도 */
+refreshNames();
+/* ===================== 내 노선 (드로잉) ===================== */
+let lines=[], selectedId=null, drawingId=null, seq=1, drawDir='fwd', freehand=false, fhCapturing=false;
+const rendered={};
+const drawColor=document.getElementById('drawColor');
+let curveMode='straight';
+document.querySelectorAll('.modeBtn').forEach(b=>b.addEventListener('click',()=>{
+  curveMode=b.dataset.mode; document.querySelectorAll('.modeBtn').forEach(x=>x.classList.toggle('on',x===b));
+  if(drawingId){ const ln=lines.find(l=>l.id===drawingId);
+    if(curveMode==='freehand'){ freehand=true; map.dragging.disable(); setPenTouch(true); clearPreview(); }
+    else { freehand=false; fhCapturing=false; map.dragging.enable(); setPenTouch(false); if(ln) ln.curved=(curveMode==='curved'); }
+    if(ln) renderLine(ln);
+    const bd=document.getElementById('btnDraw');
+    bd.textContent = curveMode==='freehand' ? '● 펜: 드래그 (Esc 완료)' : (curveMode==='curved' ? '● 곡선 그리는 중 (Esc 완료)' : '● 직선 그리는 중 (Esc 완료)');
+    updateHud();
+  }
+}));
+function newLine(){ const id='L'+(seq++); const ln={id,name:'노선 '+(lines.length+1),color:drawColor.value,pts:[],curved:(curveMode==='curved')}; lines.push(ln); return ln; }
+// Catmull-Rom 스플라인: 모든 점을 지나는 부드러운 곡선 좌표
+function catmullRom(pts,samples){
+  if(pts.length<3) return pts.slice();
+  const P=pts.map(p=>[p[0],p[1]]), out=[], g=i=>P[Math.max(0,Math.min(P.length-1,i))];
+  for(let i=0;i<P.length-1;i++){ const p0=g(i-1),p1=g(i),p2=g(i+1),p3=g(i+2);
+    for(let t=0;t<samples;t++){ const s=t/samples,s2=s*s,s3=s2*s;
+      out.push([
+        0.5*((2*p1[0])+(-p0[0]+p2[0])*s+(2*p0[0]-5*p1[0]+4*p2[0]-p3[0])*s2+(-p0[0]+3*p1[0]-3*p2[0]+p3[0])*s3),
+        0.5*((2*p1[1])+(-p0[1]+p2[1])*s+(2*p0[1]-5*p1[1]+4*p2[1]-p3[1])*s2+(-p0[1]+3*p1[1]-3*p2[1]+p3[1])*s3)
+      ]);
+    }
+  }
+  out.push(P[P.length-1]); return out;
+}
+function displayPath(ln){ return (ln.curved&&ln.pts.length>=3)? catmullRom(ln.pts,14) : ln.pts.slice(); }
+function lineLength(ln){ return pathMeters(displayPath(ln)); }
+function startDrawing(){ if(drawingId) finishDrawing(); if(typeof isMobile==='function'&&isMobile()) setPanelMin(true); const ln=newLine(); drawingId=ln.id; selectedId=ln.id; drawDir='fwd';
+  freehand=(curveMode==='freehand');
+  map.getContainer().style.cursor='crosshair'; const b=document.getElementById('btnDraw'); b.classList.add('on');
+  if(freehand){ map.dragging.disable(); setPenTouch(true); b.textContent='● 펜: 드래그 (Esc 완료)'; } else { b.textContent='● 그리는 중… (Esc 완료)'; }
+  showHud(true); renderAll(); }
+function startContinue(id,dir){ if(drawingId) finishDrawing(); if(typeof isMobile==='function'&&isMobile()) setPanelMin(true); selectLine(id); drawingId=id; drawDir=dir; freehand=false;
+  map.getContainer().style.cursor='crosshair'; const b=document.getElementById('btnDraw'); b.classList.add('on');
+  b.textContent=dir==='back'?'● 앞에 잇는 중… (Esc 완료)':'● 뒤에 잇는 중… (Esc 완료)'; showHud(true); updateHud(); }
+function finishDrawing(){ const ln=lines.find(l=>l.id===drawingId);
+  if(ln&&ln.pts.length<2){ lines=lines.filter(l=>l.id!==ln.id); if(selectedId===drawingId)selectedId=null; }
+  drawingId=null; drawDir='fwd'; freehand=false; fhCapturing=false; map.dragging.enable(); setPenTouch(false); map.getContainer().style.cursor='';
+  const b=document.getElementById('btnDraw'); b.classList.remove('on'); b.textContent='＋ 새 노선 그리기'; clearPreview(); showHud(false); renderAll(); quickAutosave(); }
+map.on('click',e=>{ if(!drawingId||freehand)return; const ln=lines.find(l=>l.id===drawingId); const pt=[e.latlng.lat,e.latlng.lng]; if(drawDir==='back') ln.pts.unshift(pt); else ln.pts.push(pt); renderLine(ln); updateHud(); updateList(); });
+/* 펜(자유) 모드: 누르고 드래그하는 동안 점을 연속 기록 */
+/* 펜(자유) 모드: 포인터 이벤트로 처리 → 마우스·손가락·스타일러스 모두 동작 */
+(function(){
+  const mc=map.getContainer(); let pid=null;
+  const addPt=ev=>{ const ll=map.mouseEventToLatLng(ev); const ln=lines.find(l=>l.id===drawingId); if(!ln) return;
+    const last=ln.pts[ln.pts.length-1];
+    const farEnough=!last||map.latLngToContainerPoint(L.latLng(last[0],last[1])).distanceTo(map.latLngToContainerPoint(ll))>=8;
+    if(farEnough){ ln.pts.push([ll.lat,ll.lng]); ln.freehand=true;
+      const r=rendered[ln.id]; if(r&&r.poly) r.poly.setLatLngs(ln.pts.map(p=>L.latLng(p[0],p[1]))); else renderLine(ln); updateHud(); } };
+  mc.addEventListener('pointerdown',ev=>{
+    if(!(freehand&&drawingId)||pid!==null) return;
+    if(ev.target.closest&&ev.target.closest('.leaflet-control')) return;
+    pid=ev.pointerId; fhCapturing=true; try{ mc.setPointerCapture(pid); }catch(_){}
+    ev.preventDefault(); ev.stopPropagation(); addPt(ev);
+  },{passive:false});
+  mc.addEventListener('pointermove',ev=>{ if(!fhCapturing||ev.pointerId!==pid) return; ev.preventDefault(); addPt(ev); },{passive:false});
+  const end=ev=>{ if(ev.pointerId!==pid) return; pid=null; if(!fhCapturing) return; fhCapturing=false;
+    const ln=lines.find(l=>l.id===drawingId); if(ln) renderLine(ln); updateHud(); updateList(); quickAutosave(); };
+  mc.addEventListener('pointerup',end); mc.addEventListener('pointercancel',end);
+})();
+/* 펜 모드 동안 브라우저 기본 터치 동작(스크롤·확대)을 막고, 끝나면 복구 */
+function setPenTouch(on){ map.getContainer().style.touchAction = on ? 'none' : ''; }
+/* 그리는 중 커서까지 가이드(중간)선 */
+let previewLine=null;
+function clearPreview(){ if(previewLine){ myLayer.removeLayer(previewLine); previewLine=null; } }
+map.on('mousemove',e=>{
+  if(!drawingId||freehand){ clearPreview(); return; }
+  const ln=lines.find(l=>l.id===drawingId); if(!ln||!ln.pts.length){ clearPreview(); return; }
+  const anchor=drawDir==='back'?ln.pts[0]:ln.pts[ln.pts.length-1], seg=[[anchor[0],anchor[1]],[e.latlng.lat,e.latlng.lng]];
+  if(previewLine) previewLine.setLatLngs(seg);
+  else previewLine=L.polyline(seg,{color:ln.color,weight:2,opacity:.65,dashArray:'3 6',interactive:false}).addTo(myLayer);
+  const el=document.getElementById('hudGuide'); if(el) el.textContent=(drawDir==='back'?'← 앞에 +':'가이드 +')+fmt(segMeters(anchor,[e.latlng.lat,e.latlng.lng]));
+});
+map.on('dblclick',e=>{ if(drawingId){ L.DomEvent.stop(e); finishDrawing(); } });
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&drawingId) finishDrawing();
+  if((e.key==='Backspace'||(e.ctrlKey&&e.key==='z'))&&drawingId){ const ln=lines.find(l=>l.id===drawingId); if(ln&&ln.pts.length){ e.preventDefault(); if(drawDir==='back') ln.pts.shift(); else ln.pts.pop(); renderLine(ln); updateHud(); updateList(); } }
+});
+function clearRendered(id){ const r=rendered[id]; if(!r)return; if(r.poly)myLayer.removeLayer(r.poly); r.verts.forEach(v=>myLayer.removeLayer(v)); r.segLabels.forEach(s=>myLayer.removeLayer(s)); (r.mids||[]).forEach(m=>myLayer.removeLayer(m)); delete rendered[id]; }
+function renderLine(ln){ clearRendered(ln.id); if(!ln.pts.length)return;
+  const isSel=ln.id===selectedId;
+  const poly=L.polyline(displayPath(ln).map(p=>L.latLng(p[0],p[1])),{color:ln.color,weight:isSel?5:4,opacity:.97}).addTo(myLayer);
+  poly.on('click',ev=>{ L.DomEvent.stop(ev); if(!drawingId) selectLine(ln.id); });
+  if(ln.pts.length>=2) poly.bindTooltip(`${ln.name} · ${fmtKm(lineLength(ln))}${ln.curved?' · 곡선':''}`,{sticky:false,direction:'top'});
+  const verts=[],segLabels=[],mids=[];
+  const dense = ln.freehand || ln.pts.length>40;
+  ln.pts.forEach((p,i)=>{
+    if(dense && i!==0 && i!==ln.pts.length-1) return;
+    let m;
+    if(isSel&&ln.id!==drawingId){
+      m=L.marker([p[0],p[1]],{draggable:true,autoPan:true,zIndexOffset:600,
+        icon:L.divIcon({className:'vtx',html:`<span style="background:${ln.color}"></span>`,iconSize:[26,26],iconAnchor:[13,13]})}).addTo(myLayer);
+      m.on('drag',ev=>{ const ll=ev.target.getLatLng(); ln.pts[i]=[ll.lat,ll.lng]; poly.setLatLngs(displayPath(ln).map(q=>L.latLng(q[0],q[1]))); liveList(ln); });
+      m.on('dragend',()=>{ renderLine(ln); updateList(); quickAutosave(); });
+      m.on('contextmenu',ev=>{ L.DomEvent.stop(ev); if(ln.pts.length>2){ ln.pts.splice(i,1); renderLine(ln); updateList(); quickAutosave(); } });
+    } else {
+      m=L.circleMarker([p[0],p[1]],{radius:isSel?6:4,color:'#0d1117',weight:2,fillColor:ln.color,fillOpacity:1}).addTo(myLayer);
+    }
+    verts.push(m); });
+  if(isSel && !dense){ for(let i=1;i<ln.pts.length;i++){ const a=ln.pts[i-1],b=ln.pts[i]; const mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+    segLabels.push(L.marker(mid,{icon:L.divIcon({className:'seg-label',html:fmt(segMeters(a,b)),iconSize:[0,0]}),interactive:false}).addTo(myLayer));
+    if(ln.id!==drawingId){ const h=L.marker(mid,{icon:L.divIcon({className:'mid-handle',html:'◇',iconSize:[26,26],iconAnchor:[13,13]}),zIndexOffset:500}).addTo(myLayer);
+      h.on('click',ev=>{ L.DomEvent.stop(ev); ln.pts.splice(i,0,[mid[0],mid[1]]); renderLine(ln); updateList(); quickAutosave(); }); mids.push(h); } } }
+  rendered[ln.id]={poly,verts,segLabels,mids};
+}
+function renderAll(){ Object.keys(rendered).forEach(id=>{ if(!lines.find(l=>l.id===id)) clearRendered(id); }); lines.forEach(renderLine); updateList(); }
+function liveList(ln){ const el=document.querySelector(`[data-km="${ln.id}"]`); if(el) el.textContent=fmtKm(lineLength(ln));
+  document.getElementById('grandTotal').textContent=fmtKm(lines.reduce((s,l)=>s+lineLength(l),0)); }
+function selectLine(id){ selectedId=id; renderAll(); }
+const listEl=document.getElementById('lineList');
+let expandedPtsId=null;
+function updateList(){
+  if(!lines.length){ listEl.innerHTML='<div class="empty">그린 노선이 없습니다.<br>“새 노선 그리기”로 시작하세요.</div>'; }
+  else{ listEl.innerHTML='';
+    lines.forEach(ln=>{ const km=lineLength(ln); const div=document.createElement('div'); div.className='lineItem'+(ln.id===selectedId?' sel':'');
+      const exp=ln.id===expandedPtsId;
+      const ptlist=exp? '<div class="ptlist">'+ln.pts.map((p,i)=>`<div class="ptrow"><span class="ptname">${i+1}. ${p[0].toFixed(4)}, ${p[1].toFixed(4)}</span><span class="ptbtns"><button data-pt="up" data-i="${i}">↑</button><button data-pt="down" data-i="${i}">↓</button><button data-pt="go" data-i="${i}">◎</button><button data-pt="del" data-i="${i}">✕</button></span></div>`).join('')+'</div>' : '';
+      div.innerHTML=`<div class="top"><span class="cswatch" style="background:${ln.color}"></span>
+        <input class="nm" value="${escapeHtml(ln.name)}" spellcheck="false">
+        <span class="km" data-km="${ln.id}">${fmtKm(km)}</span></div>
+        <div class="acts"><button class="btn mini" data-act="sel">선택</button>
+        <button class="btn mini" data-act="curve">${ln.curved?'곡선':'직선'}</button>
+        <button class="btn mini" data-act="zoom">이동</button>
+        <button class="btn mini" data-act="prepend">← 앞잇기</button>
+        <button class="btn mini" data-act="append">뒤잇기 →</button>
+        <button class="btn mini" data-act="del" style="color:var(--danger)">삭제</button></div>
+        <button class="btn mini" data-act="pts" style="width:100%;margin-top:6px">점 목록 (${ln.pts.length}) ${exp?'▲':'▾'}</button>${ptlist}`;
+      div.querySelector('.nm').addEventListener('change',e=>{ ln.name=e.target.value||ln.name; renderLine(ln); quickAutosave(); });
+      div.querySelector('.nm').addEventListener('click',e=>e.stopPropagation());
+      div.querySelector('.cswatch').addEventListener('click',()=>{ const inp=document.createElement('input'); inp.type='color'; inp.value=rgbToHex(ln.color);
+        inp.style.position='fixed'; inp.style.left='-9999px'; document.body.appendChild(inp);
+        inp.addEventListener('input',()=>{ ln.color=inp.value; renderLine(ln); updateList(); quickAutosave(); });
+        inp.addEventListener('change',()=>inp.remove()); inp.click(); });
+      div.querySelectorAll('[data-act]').forEach(b=>b.addEventListener('click',e=>{ e.stopPropagation(); const a=b.dataset.act;
+        if(a==='sel') selectLine(ln.id);
+        else if(a==='del'){ lines=lines.filter(l=>l.id!==ln.id); clearRendered(ln.id); if(selectedId===ln.id)selectedId=null; renderAll(); quickAutosave(); }
+        else if(a==='zoom'){ if(ln.pts.length){ if(isMobile()) setPanelMin(true); map.fitBounds(L.latLngBounds(ln.pts),{padding:[60,60],maxZoom:14}); } }
+        else if(a==='curve'){ ln.curved=!ln.curved; renderLine(ln); updateList(); quickAutosave(); }
+        else if(a==='append'){ startContinue(ln.id,'fwd'); }
+        else if(a==='prepend'){ startContinue(ln.id,'back'); }
+        else if(a==='pts'){ expandedPtsId = exp?null:ln.id; selectLine(ln.id); updateList(); } }));
+      div.querySelectorAll('[data-pt]').forEach(b=>b.addEventListener('click',e=>{ e.stopPropagation(); const i=+b.dataset.i, act=b.dataset.pt;
+        if(act==='up'&&i>0){ const t=ln.pts[i-1]; ln.pts[i-1]=ln.pts[i]; ln.pts[i]=t; }
+        else if(act==='down'&&i<ln.pts.length-1){ const t=ln.pts[i+1]; ln.pts[i+1]=ln.pts[i]; ln.pts[i]=t; }
+        else if(act==='del'){ ln.pts.splice(i,1); }
+        else if(act==='go'){ map.panTo(ln.pts[i]); return; }
+        renderLine(ln); updateList(); quickAutosave(); }));
+      div.addEventListener('click',()=>selectLine(ln.id)); listEl.appendChild(div); });
+  }
+  document.getElementById('grandTotal').textContent=fmtKm(lines.reduce((s,l)=>s+lineLength(l),0));
+}
+const hud=document.getElementById('hud');
+function showHud(on){ hud.classList.toggle('show',on); if(on) updateHud(); }
+function updateHud(){ const ln=lines.find(l=>l.id===drawingId); if(!ln)return; document.getElementById('hudKm').textContent=fmtKm(lineLength(ln)); document.getElementById('hudPts').textContent=ln.pts.length+'개 점'+(drawDir==='back'?' · 앞에 잇는 중':''); }
+document.getElementById('hudDone').addEventListener('click',finishDrawing);
+document.getElementById('hudUndo').addEventListener('click',()=>{ const ln=lines.find(l=>l.id===drawingId); if(ln&&ln.pts.length){ if(drawDir==='back') ln.pts.shift(); else ln.pts.pop(); renderLine(ln); updateHud(); updateList(); } });
+document.getElementById('btnDraw').addEventListener('click',()=>{ drawingId?finishDrawing():startDrawing(); });
+
+/* ===================== 저장 / 불러오기 ===================== */
+const saveStatus=document.getElementById('saveStatus');
+function setSave(m,c=''){ saveStatus.textContent=m; saveStatus.className='status '+c; }
+function serialize(){ return {app:'kr-rail-planner',version:3,savedAt:new Date().toISOString(),lines:lines.map(l=>({name:l.name,color:l.color,curved:!!l.curved,freehand:!!l.freehand,pts:l.pts}))}; }
+function loadData(o,{merge=false}={}){ if(!o||!Array.isArray(o.lines)) throw new Error('형식 오류');
+  if(!merge){ Object.keys(rendered).forEach(clearRendered); lines=[]; selectedId=null; }
+  o.lines.forEach(l=>lines.push({id:'L'+(seq++),name:l.name||'노선',color:l.color||'#ff3d8b',curved:!!l.curved,freehand:!!l.freehand,pts:(l.pts||[]).map(p=>[+p[0],+p[1]])})); renderAll(); }
+document.getElementById('btnExport').addEventListener('click',()=>{ if(!lines.length){ setSave('저장할 노선이 없습니다.','err'); return; }
+  const blob=new Blob([JSON.stringify(serialize(),null,2)],{type:'application/json'}); const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob); a.download='korea-rail-lines-'+new Date().toISOString().slice(0,10)+'.json'; a.click(); URL.revokeObjectURL(a.href);
+  setSave(lines.length+'개 노선 저장 완료.','ok'); });
+document.getElementById('btnImport').addEventListener('click',()=>document.getElementById('fileInput').click());
+document.getElementById('fileInput').addEventListener('change',e=>{ const f=e.target.files[0]; if(!f)return; const r=new FileReader();
+  r.onload=()=>{ try{ loadData(JSON.parse(r.result)); setSave('불러오기 완료 · '+lines.length+'개.','ok'); quickAutosave(); }catch(err){ setSave('실패: '+err.message,'err'); } };
+  r.readAsText(f); e.target.value=''; });
+document.getElementById('btnClear').addEventListener('click',()=>{ if(!lines.length)return; if(confirm('그린 노선을 모두 지울까요?')){ Object.keys(rendered).forEach(clearRendered); lines=[]; selectedId=null; drawingId=null; showHud(false); renderAll(); quickAutosave(); setSave('모두 지웠습니다.'); } });
+/* 저장소: Claude 미리보기에선 window.storage, 일반 웹(GitHub Pages 등)에선 브라우저 localStorage.
+   저장 내용은 이 기기·이 브라우저에만 남고 다른 사람과 공유되지 않습니다. */
+const store=(()=>{
+  if(typeof window!=='undefined'&&window.storage&&typeof window.storage.set==='function'){
+    return {kind:'claude',get:async k=>{ const r=await window.storage.get(k); return r&&r.value; },set:async(k,v)=>window.storage.set(k,v)};
+  }
+  try{ const t='__rp_test'; localStorage.setItem(t,'1'); localStorage.removeItem(t);
+    return {kind:'local',get:async k=>localStorage.getItem(k),set:async(k,v)=>localStorage.setItem(k,v)};
+  }catch(_){ return null; }
+})();
+const hasStore=!!store;
+const QKEY='rail-planner:quicksave';
+let saveTimer=null;
+function quickAutosave(){ if(!hasStore)return; clearTimeout(saveTimer);
+  saveTimer=setTimeout(async()=>{ try{ await store.set(QKEY,JSON.stringify(serialize())); }catch(_){} },400); }
+document.getElementById('btnQuickSave').addEventListener('click',async()=>{ if(!hasStore){ setSave('이 브라우저는 저장소를 막아두었어요(사생활 보호 모드 등). “파일로 저장”을 쓰세요.','err'); return; }
+  try{ await store.set(QKEY,JSON.stringify(serialize())); setSave('빠른 저장 완료 (이 기기·브라우저에 저장).','ok'); }catch(e){ setSave('실패: '+e.message,'err'); } });
+document.getElementById('btnQuickLoad').addEventListener('click',async()=>{ if(!hasStore){ setSave('이 브라우저는 저장소를 막아두었어요. “파일 불러오기”를 쓰세요.','err'); return; }
+  try{ const v=await store.get(QKEY); if(!v){ setSave('저장된 데이터가 없습니다.','err'); return; } loadData(JSON.parse(v)); setSave('복원 완료 · '+lines.length+'개.','ok'); }catch(e){ setSave('실패: '+e.message,'err'); } });
+
+function escapeHtml(s){ return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function rgbToHex(c){ if(!c)return '#ff3d8b'; if(c[0]==='#'&&c.length>=7)return c.slice(0,7); const m=c.match(/\d+/g); if(!m)return '#ff3d8b'; return '#'+m.slice(0,3).map(x=>(+x).toString(16).padStart(2,'0')).join(''); }
+const isMobile=()=>window.matchMedia('(max-width:760px)').matches;
+function setPanelMin(min){ const p=document.getElementById('panel'); p.classList.toggle('min',min);
+  document.getElementById('collapse').textContent=min?'＋':'－'; }
+document.getElementById('collapse').addEventListener('click',ev=>{ ev.stopPropagation(); setPanelMin(!document.getElementById('panel').classList.contains('min')); });
+document.querySelector('#panel .hdr').addEventListener('click',()=>{ if(isMobile()) setPanelMin(!document.getElementById('panel').classList.contains('min')); });
+/* 하단 시트 높이만큼 줌·축척·저작권 표시를 위로 올림 */
+(function(){ const p=document.getElementById('panel');
+  const upd=()=>document.documentElement.style.setProperty('--sheet-h',(isMobile()?p.offsetHeight:0)+'px');
+  if(window.ResizeObserver) new ResizeObserver(upd).observe(p); window.addEventListener('resize',upd); upd(); })();
+if(isMobile()) setPanelMin(true);   // 모바일 첫 화면은 지도부터
+
+(async()=>{ if(hasStore){ try{ const v=await store.get(QKEY); if(v){ loadData(JSON.parse(v)); setSave('이전 작업을 복원했습니다.','ok'); } }catch(e){} } updateList();
+  setRef('수도권 운영 노선·역이 표시됩니다. 확대하면 역 이름이 나옵니다.','ok'); })();
+</script>
+</body>
+</html>
