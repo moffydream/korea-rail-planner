@@ -49,6 +49,7 @@
 | 철도 오버레이 | OpenRailwayMap / © OpenStreetMap contributors |
 | 선로·역·출입구·도로 | © OpenStreetMap contributors (ODbL), Overpass API |
 | 내장 운영·계획 노선 선형, 역 좌표 | © OpenStreetMap contributors (ODbL). [seoul-rail-progress](https://github.com/daehyub71/seoul-rail-progress), [3d-mapx](https://github.com/Geuni620/3d-mapx)(MIT)에서 정리한 추출본 이용 |
+| 5호선 김포·검단 연장 선형·정거장 | 김포시청 공식 노선도를 김포골드라인 선로에 맞춰 좌표화 |
 | 5차 국가철도망 | 국토교통부 발표(2026-12-29) 및 관련 보도 |
 | 신규 공공택지 | 국토교통부 ‘신규택지 10.4만호 위치도’(2026-10-29), 1·29 대책 보도 |
 | 행정구역 경계 | southkorea-maps (통계청 2013 기준) |
